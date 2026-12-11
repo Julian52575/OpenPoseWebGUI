@@ -6,6 +6,7 @@ import { standingPerson } from "../test/fixtures";
 import { resetStores } from "../test/resetStore";
 import Notices from "./Notices";
 import Toolbar from "./Toolbar";
+import { fileBase, nameFromFile } from "./actions";
 
 function setup() {
   resetStores();
@@ -101,5 +102,37 @@ describe("Toolbar", () => {
     expect(width).toHaveValue(640);
     await user.selectOptions(screen.getByRole("combobox", { name: "Canvas size preset" }), "Custom");
     expect(useEditor.getState().scene.canvas.width).toBe(640);
+  });
+
+  test("the pose name names every export and is one undo step", async () => {
+    const { user, downloads } = setup();
+    const name = screen.getByRole("textbox", { name: "Pose name" });
+    expect(name).toHaveValue("pose");
+    await user.clear(name);
+    await user.type(name, "hero: v2");
+    expect(useEditor.getState().scene.name).toBe("hero: v2");
+    await user.click(screen.getByRole("button", { name: "JSON" }));
+    await user.click(screen.getByRole("button", { name: "Save project" }));
+    expect(downloads.map((d) => d.name)).toEqual(["hero- v2.json", "hero- v2.openpose-project.json"]);
+    expect(JSON.parse(await downloads[1].blob.text()).name).toBe("hero: v2");
+    // The JSON itself has no name: ControlNet would not expect one.
+    expect(JSON.parse(await downloads[0].blob.text())).not.toHaveProperty("name");
+    useEditor.getState().undo();
+    expect(useEditor.getState().scene.name).toBe("pose");
+  });
+});
+
+describe("file names", () => {
+  test("are safe on every system and fall back to pose", () => {
+    expect(fileBase('a/b\\c:d*e?f"g<h>i|j\u0001k')).toBe("a-b-c-d-e-f-g-h-i-j-k");
+    expect(fileBase("  ..hidden ")).toBe("hidden");
+    expect(fileBase("   ")).toBe("pose");
+  });
+
+  test("come from opened files", () => {
+    expect(nameFromFile("hero.json")).toBe("hero");
+    expect(nameFromFile("hero.openpose-project.json")).toBe("hero");
+    expect(nameFromFile("HERO.JSON")).toBe("HERO");
+    expect(nameFromFile(".json")).toBe("pose");
   });
 });

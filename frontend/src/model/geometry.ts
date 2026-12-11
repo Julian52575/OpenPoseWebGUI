@@ -112,6 +112,34 @@ export function mirrorPerson(person: Person, axisX = personCentroid(person).x): 
   };
 }
 
+/**
+ * Turns the person around without moving a point: left and right labels swap
+ * (hands, eyes, ears, face included). OpenPose tells front from back only by
+ * which side the right shoulder is on, so this flips front ↔ back.
+ */
+export function turnAround(person: Person): Person {
+  const remap = (pts: Keypoint[], map: readonly number[]) => (pts.length ? map.map((i) => ({ ...pts[i] })) : []);
+  return {
+    ...person,
+    body: remap(person.body, BODY_MIRROR),
+    face: remap(person.face, FACE_MIRROR),
+    leftHand: person.rightHand.map((k) => ({ ...k })),
+    rightHand: person.leftHand.map((k) => ({ ...k })),
+    editParts: { face: person.editParts.face, leftHand: person.editParts.rightHand, rightHand: person.editParts.leftHand },
+  };
+}
+
+export type FacingSide = "front" | "back" | "side" | "unknown";
+
+/** Whether the person faces the camera, from the torso normal (depth included). */
+export function facingSide(person: Person): FacingSide {
+  const f = facingDirection(person);
+  if (!f) return "unknown";
+  // Below ~73° from the view axis counts as front or back.
+  if (Math.abs(f.direction.z) < 0.3) return "side";
+  return f.direction.z > 0 ? "front" : "back";
+}
+
 const sub = (a: Vec3, b: Vec3): Vec3 => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
 const cross = (a: Vec3, b: Vec3): Vec3 => ({
   x: a.y * b.z - a.z * b.y,

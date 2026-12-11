@@ -47,6 +47,8 @@ export interface Camera3d {
 
 /** Everything that undo/redo covers. */
 export interface Scene {
+  /** Names the exported files; not part of the OpenPose JSON itself. */
+  name: string;
   canvas: CanvasSize;
   people: Person[];
   reference: ReferenceImage | null;
@@ -57,4 +59,5 @@ export interface Project extends Scene {
 }
 
 export const DEFAULT_CAMERA: Camera3d = { yaw: 0, pitch: 0, distance: 1000 };
+export const DEFAULT_NAME = "pose";
 export const DEFAULT_CANVAS: CanvasSize = { width: 512, height: 512 };

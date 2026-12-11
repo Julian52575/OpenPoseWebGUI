@@ -1,11 +1,19 @@
 import { useEffect, useState } from "react";
 import { editableSets } from "../editor/hitTest";
 import { useEditor } from "../editor/store";
+import { facingSide, type FacingSide } from "../model/geometry";
 import { pointName, SET_LABELS } from "../model/skeleton";
 import type { PartName, Person, SetName } from "../model/types";
 import { PART_NAMES } from "../model/types";
 
 let sliderGesture = 0;
+
+const FACING_TEXT: Record<FacingSide, string> = {
+  front: "Facing the camera: the AI draws the front.",
+  back: "Facing away: the AI draws the back.",
+  side: "Seen from the side.",
+  unknown: "Facing unknown: shoulders and hips must all be visible.",
+};
 
 /** Number input that commits on change, keeping a local draft while typing. */
 function NumberField(props: { label: string; value: number; onCommit: (v: number) => void; step?: number }) {
@@ -90,6 +98,14 @@ function PersonSection({ person }: { person: Person }) {
           Delete
         </button>
       </div>
+      <div className="facing">
+        <p className="facing-state" aria-live="polite">
+          {FACING_TEXT[facingSide(person)]}
+        </p>
+        <button type="button" onClick={() => dispatch({ type: "turnPerson", personId: id })}>
+          Turn around (front ↔ back)
+        </button>
+      </div>
       <fieldset className="parts">
         <legend>Edit parts</legend>
         {PART_NAMES.map((part: PartName) => (
@@ -109,6 +125,7 @@ function PersonSection({ person }: { person: Person }) {
 
 function PointSection({ person }: { person: Person }) {
   const point = useEditor((s) => s.selection?.point ?? null);
+  const group = useEditor((s) => s.selectedNodes);
   const select = useEditor((s) => s.select);
   const dispatch = useEditor((s) => s.dispatch);
   const sets = editableSets(person);
@@ -144,6 +161,21 @@ function PointSection({ person }: { person: Person }) {
           ))}
         </select>
       </label>
+      {group.length > 1 && (
+        <div className="group-info">
+          <p className="point-name">{group.length} points selected</p>
+          <p className="hint">Drag any of them, or use the arrow keys, to move them together.</p>
+          <button
+            type="button"
+            onClick={() =>
+              dispatch({ type: "batch", commands: group.map((n) => ({ type: "setPointVisible" as const, ...n, visible: false })) })
+            }
+          >
+            Hide {group.length} points
+          </button>
+        </div>
+      )}
+      {group.length <= 1 && <p className="hint">Shift+click points on the canvas to select several.</p>}
       {point && k && (
         <>
           <p className="point-name">{pointName(point.set, point.index)}</p>

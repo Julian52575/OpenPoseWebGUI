@@ -17,7 +17,8 @@ test("JSON round trip is lossless", async ({ page }) => {
   await importFile(page, fixture("two-people.json"));
   await expect(page.getByRole("button", { name: "Person 2" })).toBeVisible();
   const { name, data } = await exportedJson(page);
-  expect(name).toBe("pose.json");
+  // Named after the opened file.
+  expect(name).toBe("two-people.json");
   expect(data).toEqual(JSON.parse(readFixture("two-people.json")));
 });
 
@@ -110,7 +111,7 @@ test("autosave survives a reload", async ({ page }) => {
   await openApp(page);
   await importFile(page, fixture("two-people.json"));
   await page.getByRole("button", { name: "Person 2" }).click();
-  await page.getByRole("textbox", { name: "Name" }).fill("Kept");
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill("Kept");
   await page.waitForTimeout(1200);
   await page.reload();
   await expect(page.getByRole("button", { name: "Kept" })).toBeVisible();
@@ -129,7 +130,7 @@ test("project file keeps depth and reference image", async ({ page }) => {
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Save project" }).click();
   const file = await download;
-  expect(file.suggestedFilename()).toBe("pose.openpose-project.json");
+  expect(file.suggestedFilename()).toBe("body-standing.openpose-project.json");
   const project = JSON.parse(readFileSync(await file.path(), "utf8"));
   expect(project.people[0].body[0].z).toBe(77);
   expect(project.reference.dataUrl).toMatch(/^data:image\/png;base64,/);

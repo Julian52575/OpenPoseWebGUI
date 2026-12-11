@@ -3,7 +3,7 @@ import type { Scene } from "../model/types";
 import { kp, standingPerson } from "../test/fixtures";
 import { applyCommand } from "./commands";
 
-const scene = (): Scene => ({ canvas: { width: 512, height: 768 }, people: [standingPerson()], reference: null });
+const scene = (): Scene => ({ name: "pose", canvas: { width: 512, height: 768 }, people: [standingPerson()], reference: null });
 
 describe("applyCommand", () => {
   test("setPoint moves one point and leaves the input untouched", () => {
@@ -101,4 +101,42 @@ describe("applyCommand", () => {
   });
 
   test("kp helper sanity", () => expect(kp(1, 2)).toEqual({ x: 1, y: 2, z: 0, c: 1 }));
+
+  test("movePoints moves every node, across people, by the same delta", () => {
+    const s = { ...scene(), people: [standingPerson(), standingPerson()] };
+    const [a, b] = s.people;
+    const next = applyCommand(s, {
+      type: "movePoints",
+      nodes: [
+        { personId: a.id, set: "body", index: 0 },
+        { personId: a.id, set: "body", index: 3 },
+        { personId: b.id, set: "body", index: 10 },
+        { personId: b.id, set: "leftHand", index: 4 },
+      ],
+      dx: 5,
+      dy: -2,
+    });
+    expect(next.people[0].body[0]).toMatchObject({ x: 261, y: 128 });
+    expect(next.people[0].body[3]).toMatchObject({ x: 201, y: 278 });
+    expect(next.people[0].body[1]).toEqual(a.body[1]);
+    expect(next.people[1].body[10]).toMatchObject({ x: 229, y: 630 });
+  });
+
+  test("movePoints carries a hand with its wrist only when the hand is not selected too", () => {
+    let s = scene();
+    const id = s.people[0].id;
+    s = applyCommand(s, { type: "setEditPart", personId: id, part: "rightHand", enabled: true });
+    const tip = s.people[0].rightHand[8];
+    const wrist = { personId: id, set: "body" as const, index: BODY.rWrist };
+    const moved = applyCommand(s, { type: "movePoints", nodes: [wrist], dx: 10, dy: 0 });
+    expect(moved.people[0].rightHand[8].x).toBeCloseTo(tip.x + 10);
+    const both = applyCommand(s, {
+      type: "movePoints",
+      nodes: [wrist, { personId: id, set: "rightHand", index: 8 }],
+      dx: 10,
+      dy: 0,
+    });
+    expect(both.people[0].rightHand[8].x).toBeCloseTo(tip.x + 10);
+    expect(both.people[0].rightHand[7].x).toBeCloseTo(s.people[0].rightHand[7].x);
+  });
 });

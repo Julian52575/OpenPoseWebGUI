@@ -52,7 +52,7 @@ for (const name of ["body-standing", "hands-shrug", "two-people"]) {
     const download = page.waitForEvent("download");
     await page.getByRole("button", { name: "PNG", exact: true }).click();
     const file = await download;
-    expect(file.suggestedFilename()).toBe("pose.png");
+    expect(file.suggestedFilename()).toBe(`${name}.png`);
     const result = await pixelMismatch(page, dataUrl(await file.path()), dataUrl(fixture(`${name}.png`)));
     expect(result.sizeMatch).toBe(true);
     // Measured at 0.2–1.2 %: rounding of the odd ellipse vertex differs from OpenCV's fixed point.

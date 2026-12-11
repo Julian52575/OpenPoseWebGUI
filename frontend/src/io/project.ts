@@ -1,7 +1,7 @@
 import { createPerson } from "../model/person";
 import { SET_LENGTHS } from "../model/skeleton";
 import type { Camera3d, Keypoint, Person, Project, ReferenceImage, SetName } from "../model/types";
-import { DEFAULT_CAMERA, PART_NAMES, SET_NAMES } from "../model/types";
+import { DEFAULT_CAMERA, DEFAULT_NAME, PART_NAMES, SET_NAMES } from "../model/types";
 import { ImportError } from "./openpose";
 
 export const PROJECT_FORMAT = "openpose-web-project";
@@ -11,6 +11,8 @@ export const PROJECT_EXTENSION = ".openpose-project.json";
 export interface ProjectFile {
   format: typeof PROJECT_FORMAT;
   version: number;
+  /** Optional in version 1 files written before it existed. */
+  name?: string;
   canvas: { width: number; height: number };
   people: Person[];
   reference: ReferenceImage | null;
@@ -21,6 +23,7 @@ export function toProjectFile(project: Project): ProjectFile {
   return {
     format: PROJECT_FORMAT,
     version: PROJECT_VERSION,
+    name: project.name,
     canvas: { ...project.canvas },
     people: project.people.map((p) => structuredClone(p)),
     reference: project.reference ? { ...project.reference } : null,
@@ -94,6 +97,7 @@ export function parseProject(data: unknown): Project {
     seen.add(p.id);
   }
   return {
+    name: typeof d.name === "string" && d.name.trim() ? d.name : DEFAULT_NAME,
     canvas: { width, height },
     people,
     reference: readReference(d.reference),

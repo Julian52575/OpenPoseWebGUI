@@ -3,7 +3,7 @@ import { ImportError } from "./openpose";
 import { isProjectData, parseProject, PROJECT_FORMAT, serializeProject, toProjectFile } from "./project";
 
 const project = () => ({
-  canvas: { width: 512, height: 768 },
+  name: "pose", canvas: { width: 512, height: 768 },
   people: [standingPerson({ editParts: { leftHand: true, rightHand: false, face: false } })],
   reference: { dataUrl: "data:image/png;base64,AAAA", x: 3, y: 4, scale: 0.5, opacity: 0.3, locked: true },
   camera3d: { yaw: 0.5, pitch: 0.1, distance: 900 },
@@ -81,5 +81,12 @@ describe("project file", () => {
   ])("rejects %j", (data, message) => {
     expect(() => parseProject(data)).toThrow(ImportError);
     expect(() => parseProject(data)).toThrow(message);
+  });
+
+  test("the name round-trips; older files without one get the default", () => {
+    const p = { ...project(), name: "hero" };
+    expect(parseProject(JSON.parse(serializeProject(p))).name).toBe("hero");
+    const { name: _drop, ...old } = toProjectFile(p);
+    expect(parseProject(old).name).toBe("pose");
   });
 });

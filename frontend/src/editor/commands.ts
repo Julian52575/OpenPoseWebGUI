@@ -1,19 +1,29 @@
 import { createDefaultPart } from "../model/defaultParts";
-import { mirrorPerson, rotatePerson, scalePerson, translatePerson, translatePoints, type Vec2 } from "../model/geometry";
+import { mirrorPerson, rotatePerson, scalePerson, translatePerson, translatePoints, turnAround, type Vec2 } from "../model/geometry";
 import { placeForShownPoint } from "../model/person";
 import { BODY } from "../model/skeleton";
 import type { CanvasSize, Keypoint, PartName, Person, ReferenceImage, Scene, SetName } from "../model/types";
+
+/** One keypoint of one person. */
+export interface NodeRef {
+  personId: string;
+  set: SetName;
+  index: number;
+}
 
 export type Command =
   | { type: "replaceScene"; scene: Scene }
   | { type: "addPeople"; people: Person[] }
   | { type: "setCanvas"; canvas: CanvasSize }
+  | { type: "setName"; name: string }
   | { type: "setPoint"; personId: string; set: SetName; index: number; patch: Partial<Pick<Keypoint, "x" | "y" | "z">> }
   | { type: "setPointVisible"; personId: string; set: SetName; index: number; visible: boolean }
+  | { type: "movePoints"; nodes: NodeRef[]; dx: number; dy: number }
   | { type: "translatePerson"; personId: string; dx: number; dy: number }
   | { type: "rotatePerson"; personId: string; radians: number; center?: Vec2 }
   | { type: "scalePerson"; personId: string; factor: number; center?: Vec2 }
   | { type: "mirrorPerson"; personId: string }
+  | { type: "turnPerson"; personId: string }
   | { type: "deletePerson"; personId: string }
   | { type: "renamePerson"; personId: string; name: string }
   | { type: "setEditPart"; personId: string; part: PartName; enabled: boolean }
@@ -36,13 +46,13 @@ function updatePerson(scene: Scene, id: string, f: (p: Person) => Person): Scene
   return { ...scene, people };
 }
 
-function setPoint(person: Person, set: SetName, index: number, patch: Partial<Keypoint>): Person {
+function setPoint(person: Person, set: SetName, index: number, patch: Partial<Keypoint>, follow = true): Person {
   const old = person[set][index];
   if (!old) return person;
   const next = { ...old, ...patch };
   const out: Person = { ...person, [set]: person[set].map((k, i) => (i === index ? next : k)) };
   const follower = set === "body" ? FOLLOWERS[index] : undefined;
-  if (follower && out[follower].length > 0 && old.c > 0) {
+  if (follow && follower && out[follower].length > 0 && old.c > 0) {
     out[follower] = translatePoints(out[follower], next.x - old.x, next.y - old.y, next.z - old.z);
   }
   return out;
@@ -55,10 +65,25 @@ export function applyCommand(scene: Scene, cmd: Command): Scene {
       return cmd.scene;
     case "addPeople":
       return { ...scene, people: [...scene.people, ...cmd.people] };
+    case "setName":
+      return { ...scene, name: cmd.name };
     case "setCanvas":
       return { ...scene, canvas: { ...cmd.canvas } };
     case "setPoint":
       return updatePerson(scene, cmd.personId, (p) => setPoint(p, cmd.set, cmd.index, cmd.patch));
+    case "movePoints":
+      return cmd.nodes.reduce(
+        (s, n) =>
+          updatePerson(s, n.personId, (p) => {
+            const k = p[n.set][n.index];
+            if (!k) return p;
+            // A part whose own points are selected already moves with them.
+            const follower = n.set === "body" ? FOLLOWERS[n.index] : undefined;
+            const carried = cmd.nodes.some((m) => m.personId === n.personId && m.set === follower);
+            return setPoint(p, n.set, n.index, { x: k.x + cmd.dx, y: k.y + cmd.dy }, !carried);
+          }),
+        scene,
+      );
     case "setPointVisible":
       return updatePerson(scene, cmd.personId, (p) => {
         if (!cmd.visible) return setPoint(p, cmd.set, cmd.index, { c: 0 });
@@ -73,6 +98,8 @@ export function applyCommand(scene: Scene, cmd: Command): Scene {
       return updatePerson(scene, cmd.personId, (p) => scalePerson(p, cmd.factor, cmd.center));
     case "mirrorPerson":
       return updatePerson(scene, cmd.personId, (p) => mirrorPerson(p));
+    case "turnPerson":
+      return updatePerson(scene, cmd.personId, turnAround);
     case "deletePerson":
       return scene.people.some((p) => p.id === cmd.personId)
         ? { ...scene, people: scene.people.filter((p) => p.id !== cmd.personId) }

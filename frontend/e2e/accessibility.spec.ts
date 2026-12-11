@@ -58,7 +58,9 @@ test.describe("accessibility (axe, WCAG 2.2 AA)", () => {
     const search = page.getByRole("searchbox", { name: "Search" });
     await expect(search).toBeFocused();
     await search.fill("waving");
+    await page.keyboard.press("Tab"); // source
     await page.keyboard.press("Tab"); // category
+    await page.keyboard.press("Tab"); // add folder
     await page.keyboard.press("Tab"); // first template
     await page.keyboard.press("Enter");
     await expect(page.getByRole("button", { name: "Person 1" })).toBeVisible();

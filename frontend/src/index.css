@@ -128,11 +128,12 @@ legend {
 .workspace {
   flex: 1;
   display: grid;
-  grid-template-columns: 15rem 1fr 19rem;
   min-height: 0;
 }
 
 .sidebar {
+  min-width: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   padding: 0.5rem;
   display: flex;
@@ -398,4 +399,62 @@ input[type="checkbox"] {
   border: 4px dashed #93c5fd;
   pointer-events: none;
   z-index: 30;
+}
+
+.template-filters {
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+
+.folder-actions {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.facing {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.facing-state {
+  margin: 0;
+}
+
+.pose-name {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.pose-name input {
+  width: 9rem;
+}
+
+/* Narrow panels clip their content rather than crush it. */
+.sidebar > * {
+  min-width: 11rem;
+}
+
+.splitter {
+  width: 12px;
+  cursor: col-resize;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--panel);
+  border-inline: 1px solid var(--line);
+}
+
+.splitter:hover,
+.splitter:focus-visible {
+  background: var(--button-hover);
+}
+
+.splitter-grip {
+  width: 2px;
+  height: 2.5rem;
+  border-radius: 1px;
+  background: var(--muted);
 }

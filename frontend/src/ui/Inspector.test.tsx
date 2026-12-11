@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEditor } from "../editor/store";
 import { BODY } from "../model/skeleton";
@@ -116,5 +116,28 @@ describe("Inspector", () => {
     expect(get().body[0].z).toBe(150);
     useEditor.getState().undo();
     expect(get().body[0].z).toBe(0);
+  });
+
+  test("a group selection can be hidden at once", async () => {
+    const { user, id, get } = setup();
+    expect(screen.getByText(/Shift\+click points on the canvas/)).toBeInTheDocument();
+    useEditor.getState().toggleNode({ personId: id, set: "body", index: 3 });
+    useEditor.getState().toggleNode({ personId: id, set: "body", index: 4 });
+    expect(await screen.findByText("2 points selected")).toBeInTheDocument();
+    await expectNoA11yViolations();
+    await user.click(screen.getByRole("button", { name: "Hide 2 points" }));
+    expect(get().body[3].c).toBe(0);
+    expect(get().body[4].c).toBe(0);
+  });
+
+  test("shows which way the person faces and turns them around", async () => {
+    const { user, get } = setup();
+    expect(screen.getByText("Facing the camera: the AI draws the front.")).toBeInTheDocument();
+    const before = get().body;
+    await user.click(screen.getByRole("button", { name: "Turn around (front ↔ back)" }));
+    expect(screen.getByText("Facing away: the AI draws the back.")).toBeInTheDocument();
+    expect(get().body[BODY.lWrist]).toEqual(before[BODY.rWrist]);
+    act(() => useEditor.getState().undo());
+    expect(screen.getByText("Facing the camera: the AI draws the front.")).toBeInTheDocument();
   });
 });

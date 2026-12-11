@@ -110,6 +110,7 @@ The autosave (F6) uses the same structure:
 {
   "format": "openpose-web-project",
   "version": 1,
+  "name": "pose",
   "canvas": { "width": 512, "height": 768 },
   "people": [
     {
@@ -126,7 +127,8 @@ The autosave (F6) uses the same structure:
 ```
 
 `version` lets later releases migrate older files; a file with a newer
-version than the app knows is refused with a message.
+version than the app knows is refused with a message. `name` (the pose name,
+F2) is optional: files written before it existed are read as `pose`.
 
 ## 4. Features
 
@@ -143,9 +145,18 @@ version than the app knows is refused with a message.
   size (preset sizes: 512², 512×768, 768×512, 1024², 832×1216; or custom).
 - **Points:** drag to move; arrow keys nudge by 1 px (Shift: 10 px). Hide a
   point (`c = 0`), or show it again at a sensible place (`c = 1`).
+- **Several points:** Shift+click adds a point to the selection or removes
+  it. Dragging any selected point, or the arrow keys, moves them all as one
+  undo step; *Delete* hides them all. A hand or face follows its wrist or
+  nose only while none of its own points is selected.
 - **Person:** select it by clicking a bone or point; move, rotate and scale it
   as a whole (hands and face follow); mirror it left↔right (swapping left and
   right points, hands included); duplicate it; delete it; rename it.
+- **Front or back:** the inspector says whether the selected person faces the
+  camera, faces away, or is seen from the side (from the torso's normal,
+  depth included). *Turn around* swaps the left and right labels without
+  moving a point, which is how OpenPose tells a front view from a back view,
+  so the AI draws the other side.
 - **Hands and face:** each person has three checkboxes, *Left hand*, *Right
   hand* and *Face*, unticked by default.
   - Unticked: the part is not drawn in the editor and its points can't be
@@ -160,6 +171,15 @@ version than the app knows is refused with a message.
 - **View:** zoom and pan, without changing coordinates. A toggle for point
   labels.
 - **Undo / redo** for every change (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z).
+- **Pose name:** a text box in the toolbar names the scene. Exports are
+  named after it (`<name>.json`, `<name>.png`, `<name>.openpose-project.json`,
+  with characters that file systems refuse replaced by `-`). Opening a file
+  takes its name; it defaults to `pose`. The name is saved in the project
+  file, but not in the OpenPose JSON.
+- **Layout:** the side panels are resized by dragging their border (or with
+  the keyboard on the focused border: arrows, Home, End, Enter to collapse
+  and restore). Their default width is the maximum; at the minimum only the
+  border is left. Widths are remembered in the browser.
 - Selecting a point shows its name, x, y and z, all editable.
 
 ### F3 Reference image
@@ -185,7 +205,7 @@ version than the app knows is refused with a message.
 
 | Export | Contents |
 | ------ | -------- |
-| OpenPose JSON | §3.1, download as `pose.json` |
+| OpenPose JSON | §3.1, download as `<pose name>.json` |
 | Skeleton PNG | The standard ControlNet drawing (coloured bones and points on black, hands and face included), at canvas size |
 | Clipboard | Copy the JSON as text, or the PNG as an image |
 | Project file | §3.3 |
@@ -251,6 +271,14 @@ preprocessor and the same pose drawn here look the same.
   licences require their copyright and licence notice, and the Civitai file
   holds ChrGriffin's quoted grant, the page URL and the date it was quoted. The app has an *About / Credits* panel built from the same
   data, and each template's preview shows its author.
+- **Your own folders:** *Add folder…* in the library picks a folder on the
+  computer. Its `.json` files (subfolders included) are read in the browser:
+  OpenPose JSON, sd-webui-openpose-editor arrays (one template per pose) and
+  project files. Subfolders become categories; files that are not poses are
+  skipped and listed in a notice. A *Source* menu shows the built-in poses,
+  one folder, or all of them. The folder's poses are kept in IndexedDB (a
+  copy: later changes on disk need the folder added again) until *Remove
+  folder*. Nothing is uploaded.
 
 ## 5. Non-functional requirements
 
@@ -359,6 +387,8 @@ frontend/src/
 | 15 | Default parts | Hands: open, fingers slightly apart and relaxed. Face: neutral ("poker face"). |
 | 16 | Accessibility tests | axe-core in component tests (jsdom) and in Playwright (real browsers, contrast included), part of `just check`. |
 | 17 | PNG rendering | Exported through an aliased rasteriser that copies OpenCV's algorithms, so it matches ControlNet's `draw_pose`; the editor canvas stays antialiased. |
+| 18 | User pose folders | Picked with `<input webkitdirectory>` and copied into IndexedDB; the File System Access API would keep a live link but is Chromium-only. |
+| 19 | Front / back | Turning around swaps left and right labels; positions are unchanged. |
 
 ## 10. Open questions
 

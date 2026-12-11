@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { editableSets, hitTest, personHandles } from "../editor/hitTest";
-import { useEditor, type EditorState } from "../editor/store";
+import { sameNode, useEditor, type EditorState } from "../editor/store";
 import { isVisible, type Vec2 } from "../model/geometry";
 import { pointName } from "../model/skeleton";
 import type { SetName } from "../model/types";
@@ -16,6 +16,7 @@ interface View {
 
 type Drag =
   | { kind: "point"; key: string; personId: string; set: SetName; index: number; offset: Vec2 }
+  | { kind: "points"; key: string; last: Vec2 }
   | { kind: "person"; key: string; personId: string; last: Vec2 }
   | { kind: "rotate"; key: string; personId: string; center: Vec2; lastAngle: number }
   | { kind: "scale"; key: string; personId: string; center: Vec2; lastDist: number }
@@ -92,16 +93,15 @@ function draw(ctx: CanvasRenderingContext2D, el: HTMLCanvasElement, s: EditorSta
       ctx.fill();
       ctx.fillRect(h.scale.x - 6 * px, h.scale.y - 6 * px, 12 * px, 12 * px);
     }
-    if (sel.point) {
-      const k = person[sel.point.set][sel.point.index];
-      if (k && isVisible(k)) {
-        ctx.strokeStyle = "#fff";
-        ctx.lineWidth = 2 * px;
-        ctx.beginPath();
-        ctx.arc(k.x, k.y, 8 * px, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-    }
+  }
+  ctx.strokeStyle = "#fff";
+  ctx.lineWidth = 2 * px;
+  for (const n of s.selectedNodes) {
+    const k = people.find((p) => p.id === n.personId)?.[n.set][n.index];
+    if (!k || !isVisible(k)) continue;
+    ctx.beginPath();
+    ctx.arc(k.x, k.y, 8 * px, 0, Math.PI * 2);
+    ctx.stroke();
   }
   if (s.showLabels) {
     ctx.font = `${11 * px}px system-ui, sans-serif`;
@@ -200,8 +200,19 @@ export default function CanvasEditor() {
     const person = s.scene.people.find((p) => p.id === hit.personId)!;
     if (hit.kind === "point") {
       const k = person[hit.set][hit.index];
-      s.select({ personId: hit.personId, point: { set: hit.set, index: hit.index } });
-      dragRef.current = { kind: "point", key, personId: hit.personId, set: hit.set, index: hit.index, offset: { x: k.x - at.x, y: k.y - at.y } };
+      const node = { personId: hit.personId, set: hit.set, index: hit.index };
+      const inGroup = s.selectedNodes.some((n) => sameNode(n, node));
+      if (e.shiftKey) {
+        s.toggleNode(node);
+        // Shift+click that removes a point starts no drag.
+        dragRef.current = inGroup ? null : { kind: "points", key, last: at };
+      } else if (inGroup && s.selectedNodes.length > 1) {
+        // Dragging one point of a group moves the whole group.
+        dragRef.current = { kind: "points", key, last: at };
+      } else {
+        s.select({ personId: hit.personId, point: { set: hit.set, index: hit.index } });
+        dragRef.current = { kind: "point", key, ...node, offset: { x: k.x - at.x, y: k.y - at.y } };
+      }
     } else if (hit.kind === "bone") {
       s.select({ personId: hit.personId, point: null });
       dragRef.current = { kind: "person", key, personId: hit.personId, last: at };
@@ -232,6 +243,13 @@ export default function CanvasEditor() {
           { type: "setPoint", personId: d.personId, set: d.set, index: d.index, patch: { x: at.x + d.offset.x, y: at.y + d.offset.y } },
           { coalesce: d.key },
         );
+        break;
+      case "points":
+        dispatch(
+          { type: "movePoints", nodes: useEditor.getState().selectedNodes, dx: at.x - d.last.x, dy: at.y - d.last.y },
+          { coalesce: d.key },
+        );
+        d.last = at;
         break;
       case "person":
         dispatch({ type: "translatePerson", personId: d.personId, dx: at.x - d.last.x, dy: at.y - d.last.y }, { coalesce: d.key });
@@ -297,8 +315,10 @@ export default function CanvasEditor() {
       const step = e.shiftKey ? 10 : 1;
       const person = s.scene.people.find((p) => p.id === sel.personId);
       if (!person) return;
-      const key = `nudge-${sel.personId}-${sel.point?.set}-${sel.point?.index}`;
-      if (sel.point) {
+      const key = `nudge-${sel.personId}-${sel.point?.set}-${sel.point?.index}-${s.selectedNodes.length}`;
+      if (s.selectedNodes.length > 1) {
+        s.dispatch({ type: "movePoints", nodes: s.selectedNodes, dx: dir[0] * step, dy: dir[1] * step }, { coalesce: key });
+      } else if (sel.point) {
         const k = person[sel.point.set][sel.point.index];
         s.dispatch(
           { type: "setPoint", personId: sel.personId, ...sel.point, patch: { x: k.x + dir[0] * step, y: k.y + dir[1] * step } },
@@ -309,7 +329,12 @@ export default function CanvasEditor() {
       }
     } else if ((e.key === "Delete" || e.key === "Backspace") && sel) {
       e.preventDefault();
-      if (sel.point) s.dispatch({ type: "setPointVisible", personId: sel.personId, ...sel.point, visible: false });
+      if (s.selectedNodes.length > 1) {
+        s.dispatch({
+          type: "batch",
+          commands: s.selectedNodes.map((n) => ({ type: "setPointVisible" as const, ...n, visible: false })),
+        });
+      } else if (sel.point) s.dispatch({ type: "setPointVisible", personId: sel.personId, ...sel.point, visible: false });
       else s.deletePerson(sel.personId);
     } else if (e.key === "Escape") {
       s.select(null);
@@ -340,7 +365,7 @@ export default function CanvasEditor() {
           ref={canvasRef}
           tabIndex={0}
           role="application"
-          aria-label="Pose editor canvas. Drag points or bones; arrow keys nudge the selection (Shift: 10 px); Delete hides the point or deletes the person; Ctrl+V pastes a pose JSON or an image."
+          aria-label="Pose editor canvas. Drag points or bones; Shift+click adds or removes points, and dragging one moves them all; arrow keys nudge the selection (Shift: 10 px); Delete hides the selected points or deletes the person; Ctrl+V pastes a pose JSON or an image."
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={endDrag}

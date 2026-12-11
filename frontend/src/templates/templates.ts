@@ -8,7 +8,8 @@ export interface PoseTemplate {
   id: string;
   name: string;
   category: string;
-  collection: CollectionId;
+  /** A bundled collection, or `user:<folder id>` for a folder the user added. */
+  collection: CollectionId | `user:${string}`;
   canvas: CanvasSize;
   people: Pick<Person, "body" | "leftHand" | "rightHand" | "face">[];
 }
@@ -39,6 +40,14 @@ let cache: Promise<PoseTemplate[]> | null = null;
 export function loadTemplates(): Promise<PoseTemplate[]> {
   cache ??= import("./poses.json").then((m) => m.default as PoseTemplate[]);
   return cache;
+}
+
+/** Built-in categories in the specification's order, then any others alphabetically. */
+export function orderCategories(categories: Iterable<string>): string[] {
+  const present = new Set(categories);
+  const known = CATEGORY_ORDER.filter((c) => present.has(c));
+  const others = [...present].filter((c) => !CATEGORY_ORDER.includes(c)).sort((a, b) => a.localeCompare(b));
+  return [...known, ...others];
 }
 
 export function filterTemplates(all: readonly PoseTemplate[], query: string, category: string | null): PoseTemplate[] {

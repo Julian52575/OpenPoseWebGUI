@@ -3,7 +3,7 @@ import { serializeOpenPose } from "../io/openpose";
 import { importText, type Imported } from "../io/importText";
 import { PROJECT_EXTENSION, serializeProject } from "../io/project";
 import type { CanvasSize, ReferenceImage } from "../model/types";
-import { DEFAULT_CAMERA } from "../model/types";
+import { DEFAULT_CAMERA, DEFAULT_NAME } from "../model/types";
 import { clearProject } from "../persistence/autosave";
 import { skeletonPng } from "../render/exportPng";
 import { currentProject, emptyScene, useEditor } from "../editor/store";
@@ -33,14 +33,21 @@ export function applyImport(imported: Imported, mode: ImportMode) {
   const s = store();
   for (const n of imported.notices) s.notify("info", n);
   if (imported.kind === "project") {
-    if (mode === "add") s.addPeople(imported.project.people);
-    else s.loadProject(imported.project);
+    const { project } = imported;
+    if (mode === "add") s.addPeople(project.people);
+    // Projects saved before names existed take the file's name.
+    else s.loadProject(project.name === DEFAULT_NAME && imported.fileName ? { ...project, name: imported.fileName } : project);
   } else if (mode === "add") {
     s.addPeople(imported.people);
   } else {
     s.dispatch({
       type: "replaceScene",
-      scene: { ...s.scene, canvas: imported.canvas ?? s.scene.canvas, people: imported.people },
+      scene: {
+        ...s.scene,
+        name: imported.fileName ?? s.scene.name,
+        canvas: imported.canvas ?? s.scene.canvas,
+        people: imported.people,
+      },
     });
     s.select(imported.people[0] ? { personId: imported.people[0].id, point: null } : null);
   }
@@ -133,10 +140,25 @@ async function guarded(what: string, f: () => Promise<void> | void) {
   }
 }
 
-export const exportJson = () => guarded("JSON export", () => download("pose.json", poseJson()));
-export const exportPng = () => guarded("PNG export", async () => download("pose.png", await posePng()));
+/** The pose name as a safe file name. */
+export function fileBase(name = store().scene.name): string {
+  // Characters Windows, macOS or Linux refuse in file names.
+  const safe = [...name]
+    .map((ch) => (ch.charCodeAt(0) < 32 || '\\/:*?"<>|'.includes(ch) ? "-" : ch))
+    .join("")
+    .trim()
+    .replace(/^\.+/, "");
+  return safe || DEFAULT_NAME;
+}
+
+/** "hero.json" → "hero"; also strips the project extension. */
+export const nameFromFile = (fileName: string) =>
+  fileName.replace(new RegExp(`(${PROJECT_EXTENSION.replace(/\./g, "\\.")}|\\.json)$`, "i"), "") || DEFAULT_NAME;
+
+export const exportJson = () => guarded("JSON export", () => download(`${fileBase()}.json`, poseJson()));
+export const exportPng = () => guarded("PNG export", async () => download(`${fileBase()}.png`, await posePng()));
 export const exportProject = () =>
-  guarded("Project export", () => download(`pose${PROJECT_EXTENSION}`, projectJson()));
+  guarded("Project export", () => download(`${fileBase()}${PROJECT_EXTENSION}`, projectJson()));
 
 export const copyJson = () =>
   guarded("Copy", async () => {

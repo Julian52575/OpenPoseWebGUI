@@ -84,4 +84,20 @@ describe("CanvasEditor", () => {
     await user.click(screen.getByRole("button", { name: "Zoom out" }));
     await user.click(screen.getByRole("button", { name: "Fit" }));
   });
+
+  test("a group of points moves and hides together", async () => {
+    const { user, canvas, id, get } = setup();
+    const s = useEditor.getState();
+    s.select({ personId: id, point: { set: "body", index: 0 } });
+    s.toggleNode({ personId: id, set: "body", index: 1 });
+    canvas.focus();
+    await user.keyboard("{Shift>}{ArrowRight}{/Shift}{ArrowUp}");
+    expect(get().body[0]).toMatchObject({ x: 266, y: 129 });
+    expect(get().body[1]).toMatchObject({ x: 266, y: 189 });
+    expect(get().body[2]).toMatchObject({ x: 206, y: 194 });
+    await user.keyboard("{Delete}");
+    expect(get().body[0].c).toBe(0);
+    expect(get().body[1].c).toBe(0);
+    expect(get().body[2].c).toBe(1);
+  });
 });

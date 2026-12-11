@@ -19,6 +19,8 @@ export default function Toolbar({ onOpenTemplates, onOpenCredits }: Props) {
   const redo = useEditor((s) => s.redo);
   const showLabels = useEditor((s) => s.showLabels);
   const setShowLabels = useEditor((s) => s.setShowLabels);
+  const poseName = useEditor((s) => s.scene.name);
+  const dispatch = useEditor((s) => s.dispatch);
 
   return (
     <header className="toolbar">
@@ -47,6 +49,15 @@ export default function Toolbar({ onOpenTemplates, onOpenCredits }: Props) {
         </button>
       </div>
       <div role="toolbar" aria-label="Export" className="group">
+        <label className="pose-name">
+          <span>Pose name</span>
+          <input
+            value={poseName}
+            placeholder="pose"
+            onChange={(e) => dispatch({ type: "setName", name: e.target.value }, { coalesce: "pose-name" })}
+            title="Names the exported files"
+          />
+        </label>
         <button type="button" onClick={() => void exportJson()}>
           JSON
         </button>

@@ -12,13 +12,15 @@ The product specification lives in
 - Import ControlNet OpenPose JSON (COCO-18 body, hands, face; normalized
   coordinates and sd-webui-openpose-editor arrays too) by file picker, drag
   and drop or paste, replacing the scene or adding to it.
-- Edit several people on a 2D canvas: drag points, move / rotate / scale /
-  mirror / duplicate people, hide and show points, opt-in hand and face
+- Edit several people on a 2D canvas: drag points (Shift+click to move
+  several at once), move / rotate / scale / mirror / duplicate people, turn
+  a person around (front ↔ back), hide and show points, opt-in hand and face
   editing, undo / redo, zoom and pan, keyboard nudging.
 - 177 pose templates from freely licensed collections (credits in
-  *About*), plus a reference image to trace over.
+  *About*), your own pose folders (kept in the browser), and a reference
+  image to trace over.
 - Depth per point and a read-only 3D preview with each person's facing arrow.
-- Export the JSON, the ControlNet skeleton PNG (pixel-matched to `draw_pose`),
+- Name the pose, then export the JSON, the ControlNet skeleton PNG (pixel-matched to `draw_pose`),
   either to the clipboard, or a project file; autosave in IndexedDB.
 - Works offline once loaded; makes no network requests.
 

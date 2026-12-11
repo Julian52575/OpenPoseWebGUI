@@ -1,5 +1,5 @@
 import { kp, standingPerson } from "../test/fixtures";
-import { boundingBox, distance, distanceToSegment, facingDirection, mapPoints, mirrorPerson, personCenter, personCentroid, rotatePerson, scalePerson, translatePerson } from "./geometry";
+import { boundingBox, distance, distanceToSegment, facingDirection, mapPoints, mirrorPerson, personCenter, personCentroid, rotatePerson, scalePerson, translatePerson, turnAround, facingSide } from "./geometry";
 import { createPerson, hiddenPoint } from "./person";
 import { BODY } from "./skeleton";
 
@@ -78,5 +78,37 @@ describe("geometry", () => {
     expect(distanceToSegment({ x: 5, y: 5 }, { x: 0, y: 0 }, { x: 10, y: 0 })).toBe(5);
     expect(distanceToSegment({ x: -3, y: 4 }, { x: 0, y: 0 }, { x: 10, y: 0 })).toBe(5);
     expect(distanceToSegment({ x: 3, y: 4 }, { x: 0, y: 0 }, { x: 0, y: 0 })).toBe(5);
+  });
+
+  test("turning around swaps labels, not positions, and flips front ↔ back", () => {
+    const p = standingPerson({
+      rightHand: [kp(1, 2)],
+      face: Array.from({ length: 70 }, (_, i) => kp(i, i)),
+      editParts: { leftHand: false, rightHand: true, face: true },
+    });
+    expect(facingSide(p)).toBe("front");
+    const t = turnAround(p);
+    expect(facingSide(t)).toBe("back");
+    expect(t.body[BODY.rShoulder]).toEqual(p.body[BODY.lShoulder]);
+    expect(t.body[BODY.nose]).toEqual(p.body[BODY.nose]);
+    expect(t.leftHand).toEqual([kp(1, 2)]);
+    expect(t.rightHand).toEqual([]);
+    expect(t.face[0]).toEqual(p.face[16]);
+    expect(t.editParts).toEqual({ leftHand: true, rightHand: false, face: true });
+    const positions = (q: typeof p) => q.body.map((k) => `${k.x},${k.y}`).sort();
+    expect(positions(t)).toEqual(positions(p));
+    expect(turnAround(t).body).toEqual(p.body);
+  });
+
+  test("facing side: side view and unknown", () => {
+    const side = standingPerson();
+    side.body[BODY.rShoulder] = { ...side.body[BODY.rShoulder], x: 256, z: 50 };
+    side.body[BODY.lShoulder] = { ...side.body[BODY.lShoulder], x: 256, z: -50 };
+    side.body[BODY.rHip] = { ...side.body[BODY.rHip], x: 256, z: 30 };
+    side.body[BODY.lHip] = { ...side.body[BODY.lHip], x: 256, z: -30 };
+    expect(facingSide(side)).toBe("side");
+    const p = standingPerson();
+    p.body[BODY.rHip] = hiddenPoint();
+    expect(facingSide(p)).toBe("unknown");
   });
 });

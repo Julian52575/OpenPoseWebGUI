@@ -111,4 +111,33 @@ describe("editor store", () => {
     expect(findPerson(s(), id)?.id).toBe(id);
     expect(findPerson(s(), undefined)).toBeUndefined();
   });
+
+  test("Shift+click selection: toggling builds and shrinks a group", () => {
+    const { store, id } = setup();
+    const s = store.getState;
+    s().select({ personId: id, point: { set: "body", index: 0 } });
+    expect(s().selectedNodes).toEqual([{ personId: id, set: "body", index: 0 }]);
+    s().toggleNode({ personId: id, set: "body", index: 4 });
+    s().toggleNode({ personId: id, set: "body", index: 7 });
+    expect(s().selectedNodes).toHaveLength(3);
+    expect(s().selection).toEqual({ personId: id, point: { set: "body", index: 7 } });
+    s().toggleNode({ personId: id, set: "body", index: 7 });
+    expect(s().selection?.point).toEqual({ set: "body", index: 4 });
+    s().toggleNode({ personId: id, set: "body", index: 4 });
+    s().toggleNode({ personId: id, set: "body", index: 0 });
+    expect(s().selectedNodes).toEqual([]);
+    expect(s().selection).toEqual({ personId: id, point: null });
+  });
+
+  test("a plain selection or a deleted person resets the group", () => {
+    const { store, id } = setup();
+    const s = store.getState;
+    s().toggleNode({ personId: id, set: "body", index: 1 });
+    s().toggleNode({ personId: id, set: "body", index: 2 });
+    s().select({ personId: id, point: null });
+    expect(s().selectedNodes).toEqual([]);
+    s().toggleNode({ personId: id, set: "body", index: 1 });
+    s().deletePerson(id);
+    expect(s().selectedNodes).toEqual([]);
+  });
 });

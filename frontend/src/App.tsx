@@ -11,7 +11,12 @@ import Notices from "./ui/Notices";
 import PeoplePanel from "./ui/PeoplePanel";
 import ReferencePanel from "./ui/ReferencePanel";
 import TemplateLibrary from "./ui/TemplateLibrary";
+import Splitter from "./ui/Splitter";
 import Toolbar from "./ui/Toolbar";
+import { usePanelWidth } from "./ui/usePanelWidth";
+
+/** A collapsed panel keeps its (empty) grid track; only its border stays. */
+const COLLAPSED = { padding: 0, visibility: "hidden" } as const;
 
 const Preview3D = lazy(() => import("./preview3d/Preview3D"));
 
@@ -76,6 +81,8 @@ export default function App() {
   const [show3d, setShow3d] = useState(true);
   const [dragging, setDragging] = useState(false);
   const [webgl] = useState(hasWebGL);
+  const [left, setLeft, leftMax] = usePanelWidth("left", 15);
+  const [right, setRight, rightMax] = usePanelWidth("right", 19);
   useAutosave();
   useShortcuts();
 
@@ -96,13 +103,28 @@ export default function App() {
       }}
     >
       <Toolbar onOpenTemplates={() => setTemplatesOpen(true)} onOpenCredits={() => setCreditsOpen(true)} />
-      <main className="workspace">
-        <aside className="sidebar" aria-label="Scene">
+      <main className="workspace" style={{ gridTemplateColumns: `${left}px auto minmax(0, 1fr) auto ${right}px` }}>
+        <aside id="scene-panel" className="sidebar" aria-label="Scene" inert={left === 0} style={left === 0 ? COLLAPSED : undefined}>
           <PeoplePanel onAdd={() => setTemplatesOpen(true)} />
           <ReferencePanel />
         </aside>
+        <Splitter label="Resize the scene panel" value={left} max={leftMax} onChange={setLeft} side="left" controls="scene-panel" />
         <CanvasEditor />
-        <aside className="sidebar" aria-label="Properties">
+        <Splitter
+          label="Resize the properties panel"
+          value={right}
+          max={rightMax}
+          onChange={setRight}
+          side="right"
+          controls="properties-panel"
+        />
+        <aside
+          id="properties-panel"
+          className="sidebar"
+          aria-label="Properties"
+          inert={right === 0}
+          style={right === 0 ? COLLAPSED : undefined}
+        >
           <Inspector />
           <section className="panel preview-panel" aria-labelledby="preview-heading">
             <div className="panel-title">

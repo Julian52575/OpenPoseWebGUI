@@ -10,7 +10,7 @@ describe("templates", () => {
     expect(all.length).toBeGreaterThan(150);
     expect(new Set(all.map((t) => t.id)).size).toBe(all.length);
     for (const t of all) {
-      expect(COLLECTIONS[t.collection]).toBeDefined();
+      expect(COLLECTIONS[t.collection as keyof typeof COLLECTIONS]).toBeDefined();
       expect(CATEGORY_ORDER).toContain(t.category);
       for (const p of t.people) {
         for (const s of SET_NAMES) expect([0, SET_LENGTHS[s]]).toContain(p[s].length);

@@ -3,7 +3,7 @@ import { standingPerson } from "../test/fixtures";
 import { clearProject, createAutosaver, loadProject, saveProject } from "./autosave";
 
 const project = () => ({
-  canvas: { width: 512, height: 768 },
+  name: "pose", canvas: { width: 512, height: 768 },
   people: [standingPerson()],
   reference: null,
   camera3d: { yaw: 0, pitch: 0, distance: 1000 },

@@ -1,8 +1,10 @@
 import { create } from "zustand";
 import { clonePerson, nextPersonName } from "../model/person";
 import type { Camera3d, Person, Project, Scene, SetName } from "../model/types";
-import { DEFAULT_CAMERA, DEFAULT_CANVAS } from "../model/types";
-import { applyCommand, type Command } from "./commands";
+import { DEFAULT_CAMERA, DEFAULT_CANVAS, DEFAULT_NAME } from "../model/types";
+import { applyCommand, type Command, type NodeRef } from "./commands";
+
+export type { NodeRef };
 
 export interface PointRef {
   set: SetName;
@@ -33,6 +35,8 @@ export interface EditorState {
   future: Scene[];
   lastCoalesce: string | null;
   selection: Selection | null;
+  /** Every selected point, the primary one included; Shift+click adds or removes. */
+  selectedNodes: NodeRef[];
   camera3d: Camera3d;
   showLabels: boolean;
   notices: Notice[];
@@ -41,6 +45,8 @@ export interface EditorState {
   undo: () => void;
   redo: () => void;
   select: (selection: Selection | null) => void;
+  /** Adds the point to the selection, or removes it if already there. */
+  toggleNode: (node: NodeRef) => void;
   setCamera: (camera: Camera3d) => void;
   setShowLabels: (show: boolean) => void;
   notify: (kind: NoticeKind, text: string) => void;
@@ -52,7 +58,7 @@ export interface EditorState {
   deletePerson: (personId: string) => void;
 }
 
-export const emptyScene = (): Scene => ({ canvas: { ...DEFAULT_CANVAS }, people: [], reference: null });
+export const emptyScene = (): Scene => ({ name: DEFAULT_NAME, canvas: { ...DEFAULT_CANVAS }, people: [], reference: null });
 
 let noticeId = 0;
 
@@ -63,6 +69,7 @@ export const createEditorStore = () =>
     future: [],
     lastCoalesce: null,
     selection: null,
+    selectedNodes: [],
     camera3d: { ...DEFAULT_CAMERA },
     showLabels: false,
     notices: [],
@@ -77,7 +84,7 @@ export const createEditorStore = () =>
         past: merge ? past : [...past, scene].slice(-HISTORY_LIMIT),
         future: [],
         lastCoalesce: options.coalesce ?? null,
-        selection: validSelection(get().selection, next),
+        ...validState(get(), next),
       });
     },
     undo: () => {
@@ -89,7 +96,7 @@ export const createEditorStore = () =>
         past: past.slice(0, -1),
         future: [scene, ...future],
         lastCoalesce: null,
-        selection: validSelection(get().selection, prev),
+        ...validState(get(), prev),
       });
     },
     redo: () => {
@@ -101,10 +108,23 @@ export const createEditorStore = () =>
         past: [...past, scene],
         future: future.slice(1),
         lastCoalesce: null,
-        selection: validSelection(get().selection, next),
+        ...validState(get(), next),
       });
     },
-    select: (selection) => set({ selection, lastCoalesce: null }),
+    select: (selection) => set({ ...selected(selection), lastCoalesce: null }),
+    toggleNode: (node) => {
+      const nodes = get().selectedNodes;
+      const has = nodes.some((n) => sameNode(n, node));
+      const rest = has ? nodes.filter((n) => !sameNode(n, node)) : [...nodes, node];
+      const primary = rest.at(-1);
+      set({
+        selectedNodes: rest,
+        selection: primary
+          ? { personId: primary.personId, point: { set: primary.set, index: primary.index } }
+          : { personId: node.personId, point: null },
+        lastCoalesce: null,
+      });
+    },
     setCamera: (camera3d) => set({ camera3d }),
     setShowLabels: (showLabels) => set({ showLabels }),
     notify: (kind, text) => set({ notices: [...get().notices, { id: ++noticeId, kind, text }] }),
@@ -112,10 +132,10 @@ export const createEditorStore = () =>
     loadProject: (project, fresh = false) => {
       const { camera3d, ...scene } = project;
       if (fresh) {
-        set({ scene, past: [], future: [], lastCoalesce: null, selection: null, camera3d });
+        set({ scene, past: [], future: [], lastCoalesce: null, ...selected(null), camera3d });
       } else {
         get().dispatch({ type: "replaceScene", scene });
-        set({ camera3d, selection: null });
+        set({ camera3d, ...selected(null) });
       }
     },
     addPeople: (people) => {
@@ -124,7 +144,7 @@ export const createEditorStore = () =>
       const named: Person[] = [];
       for (const p of people) named.push({ ...p, name: nextPersonName([...get().scene.people, ...named]) });
       get().dispatch({ type: "addPeople", people: named });
-      set({ selection: { personId: named[0].id, point: null } });
+      set(selected({ personId: named[0].id, point: null }));
     },
     duplicatePerson: (personId) => {
       const { scene } = get();
@@ -136,10 +156,27 @@ export const createEditorStore = () =>
         { type: "translatePerson", personId: copy.id, dx: 20, dy: 20 },
       ).people[0];
       get().dispatch({ type: "addPeople", people: [moved] });
-      set({ selection: { personId: moved.id, point: null } });
+      set(selected({ personId: moved.id, point: null }));
     },
     deletePerson: (personId) => get().dispatch({ type: "deletePerson", personId }),
   }));
+
+export const sameNode = (a: NodeRef, b: NodeRef) => a.personId === b.personId && a.set === b.set && a.index === b.index;
+
+/** State for a plain (non-additive) selection. */
+function selected(selection: Selection | null): Pick<EditorState, "selection" | "selectedNodes"> {
+  return {
+    selection,
+    selectedNodes: selection?.point ? [{ personId: selection.personId, ...selection.point }] : [],
+  };
+}
+
+function validState(state: EditorState, scene: Scene): Pick<EditorState, "selection" | "selectedNodes"> {
+  return {
+    selection: validSelection(state.selection, scene),
+    selectedNodes: state.selectedNodes.filter((n) => scene.people.find((p) => p.id === n.personId)?.[n.set][n.index]),
+  };
+}
 
 function validSelection(sel: Selection | null, scene: Scene): Selection | null {
   if (!sel) return null;

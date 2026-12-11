@@ -10,7 +10,7 @@ describe("importText", () => {
 
   test("detects a project file", () => {
     const text = serializeProject({
-      canvas: { width: 1, height: 1 },
+      name: "pose", canvas: { width: 1, height: 1 },
       people: [standingPerson()],
       reference: null,
       camera3d: { yaw: 0, pitch: 0, distance: 1 },

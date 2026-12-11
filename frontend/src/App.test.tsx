@@ -85,7 +85,7 @@ describe("App", () => {
     const p = standingPerson();
     p.body[0].z = 33;
     const text = serializeProject({
-      canvas: { width: 600, height: 400 },
+      name: "pose", canvas: { width: 600, height: 400 },
       people: [p],
       reference: { dataUrl: "data:image/png;base64,AAAA", x: 1, y: 2, scale: 1, opacity: 0.4, locked: true },
       camera3d: { yaw: 0.3, pitch: 0, distance: 700 },
@@ -108,7 +108,7 @@ describe("App", () => {
 
   test("restores the autosave on start", async () => {
     await saveProject({
-      canvas: { width: 300, height: 300 },
+      name: "pose", canvas: { width: 300, height: 300 },
       people: [standingPerson({ name: "Saved" })],
       reference: null,
       camera3d: { yaw: 0, pitch: 0, distance: 1000 },
@@ -165,5 +165,28 @@ describe("App", () => {
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     await user.click(toggle);
     expect(screen.getByRole("button", { name: "Expand" })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  test("opening a file names the pose after it", async () => {
+    const { user } = await renderApp();
+    await openFile(user, poseFile(onePose, "dancer.json"));
+    await screen.findByRole("button", { name: "Person 1" });
+    expect(screen.getByRole("textbox", { name: "Pose name" })).toHaveValue("dancer");
+    await openFile(user, poseFile(onePose, "other.json"));
+    await user.click(await screen.findByRole("button", { name: "Add to scene" }));
+    expect(screen.getByRole("textbox", { name: "Pose name" })).toHaveValue("dancer");
+  });
+
+  test("side panels collapse to their border and leave the tab order", async () => {
+    localStorage.clear();
+    const { user } = await renderApp();
+    const scene = screen.getByRole("separator", { name: "Resize the scene panel" });
+    scene.focus();
+    await user.keyboard("{Home}");
+    // Hidden content has no accessible name, so find the collapsed panel by id.
+    expect(document.getElementById("scene-panel")).toHaveAttribute("inert");
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("complementary", { name: "Scene" })).not.toHaveAttribute("inert");
+    await expectNoA11yViolations();
   });
 });
