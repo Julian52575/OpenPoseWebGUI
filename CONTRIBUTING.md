@@ -60,10 +60,12 @@ with `git config hooks.requireSignature false`). `--no-verify` skips it: don't.
 | ------ | -------- |
 | `just lint` | oxlint on `frontend/src`, warnings are errors |
 | `just typecheck` | `tsc --noEmit`, strict mode |
-| `just test` | Vitest + Testing Library, every test green |
+| `just coverage` | Vitest + Testing Library (axe included), every test green, ≥ 90 % of lines in `model/ io/ render/ editor/ persistence/` |
 | `just build` | the production build succeeds |
+| `just e2e` | Playwright in Chromium and Firefox on the production build: flows, PNG pixels, axe WCAG 2.2 AA |
 | `just lint-shell` | shellcheck on `.githooks/` |
 | `just lint-docker` | hadolint on every Dockerfile |
+| `just lint-workflows` | actionlint and zizmor on `.github/workflows/` |
 | `nix flake check --no-build` | the flake evaluates |
 
 Also: tests and docs updated with the change, and AI-assisted changes
@@ -77,11 +79,19 @@ reviewed line by line.
   (Testing Library queries by role and label, not by class or test id).
 - A bug fix starts with a test that reproduces it.
 - `just coverage` writes a report to `frontend/coverage/`.
+- Accessibility: render the component, then `await expectNoA11yViolations()`
+  (`src/test/axe.ts`). Real-browser checks, colour contrast included, live in
+  `frontend/e2e/accessibility.spec.ts`.
+- End-to-end: `just e2e` (or `just e2e --project=firefox -g autosave`). The
+  browsers come from the Nix shell (`PLAYWRIGHT_BROWSERS_PATH`), so run it
+  inside `nix develop`.
 
 ## Tools in the dev shell
 
-`node`/`npm` (Node.js 24), `just`, `jq`, `shellcheck` and `lolcat`, each pinned
-in its own `nix/<tool>.nix`. Docker is the host's root daemon, not part of the
+`node`/`npm` (Node.js 24), `just`, `jq`, `shellcheck`, `actionlint`, `zizmor`,
+`lolcat` and the Playwright browsers, each pinned in its own `nix/<tool>.nix`.
+`@playwright/test` in `frontend/package.json` must stay at the exact version
+asserted in `nix/playwright.nix`. Docker is the host's root daemon, not part of the
 shell.
 
 ## Troubleshooting

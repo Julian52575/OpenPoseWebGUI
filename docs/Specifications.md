@@ -256,7 +256,8 @@ preprocessor and the same pose drawn here look the same.
 
 - **Privacy:** no backend, no analytics, no external requests.
 - **Accessibility:** every action can be done with the keyboard; controls have
-  labels; the UI meets WCAG 2.2 AA contrast.
+  labels; the UI meets WCAG 2.2 AA (contrast and target size included). This
+  is checked automatically, see §7.
 - **Language:** English UI.
 - **Robustness:** a broken file shows an error and leaves the scene untouched.
 
@@ -297,7 +298,21 @@ frontend/src/
   handling, geometry (rotate, scale, mirror, facing direction, hands following
   wrists), commands and undo/redo, project file migration.
 - **Rendering:** compare the PNG for reference poses against images made by
-  ControlNet's `draw_pose`, kept in `src/render/__fixtures__/`.
+  ControlNet's `draw_pose`, kept in `src/render/__fixtures__/`. A browser
+  canvas always antialiases, so the PNG export uses its own aliased rasteriser
+  (`render/rasterize.ts`) with OpenCV's integer algorithms; the editor canvas
+  keeps smooth drawing. The reference images are drawn by
+  `__fixtures__/make_fixtures.py` with real OpenCV (run through `nix-shell`:
+  the one helper that is not standard-library only, as it must call OpenCV).
+- **Accessibility** ([axe-core](https://github.com/dequelabs/axe-core)), on
+  every run of `just check`:
+  - component tests run axe on each rendered panel and dialog (WCAG 2.0–2.2
+    A/AA and best practices; colour contrast is skipped there, as jsdom
+    cannot compute colours);
+  - Playwright tests run `@axe-core/playwright` on the real app in Chromium
+    and Firefox (empty editor, a selection, every dialog, an error notice),
+    contrast included, and check a keyboard-only flow (focus moves into a
+    dialog and back out).
 - **Components** (Testing Library): import, select, edit, hand/face
   checkboxes, export flows.
 - **End-to-end** ([Playwright](https://playwright.dev/)), from M1, in
@@ -340,9 +355,10 @@ frontend/src/
 | 11 | 3D library | React Three Fiber + drei. |
 | 12 | E2E tests | Playwright from M1, Chromium and Firefox. |
 | 13 | Hosting | GitHub Pages, deployed by GitHub Actions. |
-
 | 14 | Template sources | Existing freely licensed pose collections, copied into the repo with proper credits; poses are authored by us only to fill gaps. Chosen: ComfyUI-OpenPose-Studio (MIT), Rock's Simple OpenPose Editor (MIT), and ChrGriffin's OpenPoses Collection (Civitai, free for any use); see F7. |
 | 15 | Default parts | Hands: open, fingers slightly apart and relaxed. Face: neutral ("poker face"). |
+| 16 | Accessibility tests | axe-core in component tests (jsdom) and in Playwright (real browsers, contrast included), part of `just check`. |
+| 17 | PNG rendering | Exported through an aliased rasteriser that copies OpenCV's algorithms, so it matches ControlNet's `draw_pose`; the editor canvas stays antialiased. |
 
 ## 10. Open questions
 

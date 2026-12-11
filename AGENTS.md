@@ -14,6 +14,9 @@ anything; they are the source of truth. The hard rules:
 - **`just check` passes** before a commit lands on `main`.
 - **Tests** come with every change: unit tests for JSON logic, Testing
   Library tests for components; a bug fix starts with a failing test.
+- **Accessibility** is tested: new panels and dialogs get an
+  `expectNoA11yViolations()` check (`src/test/axe.ts`) and, for real-browser
+  checks, a case in `frontend/e2e/accessibility.spec.ts`.
 - **No backend.** Files are read and written in the browser; nothing is
   uploaded.
 - **Tooling** comes from the Nix dev shell (`nix develop`). A new tool goes
