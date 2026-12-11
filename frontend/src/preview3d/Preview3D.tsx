@@ -1,9 +1,10 @@
 import { Line, OrbitControls } from "@react-three/drei";
 import { Canvas, useThree, type ThreeEvent } from "@react-three/fiber";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowHelper, Color, Vector3 } from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { editableSets } from "../editor/hitTest";
+import { createCameraLink, type CameraLink } from "./cameraLink";
 import { useEditor } from "../editor/store";
 import { facingDirection, isVisible } from "../model/geometry";
 import { BODY_COLORS, BODY_LIMBS, HAND_EDGES, handEdgeColor } from "../model/skeleton";
@@ -85,16 +86,16 @@ function PersonModel({ person, size }: { person: Person; size: CanvasSize }) {
 }
 
 /** Moves the 3D camera when camera3d changes elsewhere (sliders, re-render, tab switch). */
-function CameraSync({ camera }: { camera: Camera3d }) {
+function CameraSync({ camera, link }: { camera: Camera3d; link: CameraLink }) {
   const controls = useThree((s) => s.controls) as OrbitControlsImpl | null;
   useEffect(() => {
-    if (!controls) return;
+    if (!controls || !link.mustMove(camera)) return;
     const want = new Vector3(...cameraPosition(camera)).add(controls.target);
-    // Changes that came from orbiting already match: leave them be.
+    // Already there, e.g. a slider set back to the current view.
     if (want.distanceTo(controls.object.position) < 0.5) return;
     controls.object.position.copy(want);
     controls.update();
-  }, [controls, camera]);
+  }, [controls, camera, link]);
   return null;
 }
 
@@ -105,6 +106,7 @@ export default function Preview3D() {
   const setCamera = useEditor((s) => s.setCamera);
   // The saved camera only seeds the view; afterwards OrbitControls owns it.
   const initial = useMemo(() => cameraPosition(useEditor.getState().camera3d), []);
+  const [link] = useState(createCameraLink);
 
   // Live, so the canvas preview follows the orbit.
   const onChange = (e?: { target: OrbitControlsImpl }) => {
@@ -116,7 +118,7 @@ export default function Preview3D() {
     const next = { yaw: Math.atan2(v.x, v.z), pitch: Math.asin(Math.max(-1, Math.min(1, v.y / distance))), distance };
     const now = useEditor.getState().camera3d;
     if (Math.abs(next.yaw - now.yaw) + Math.abs(next.pitch - now.pitch) + Math.abs(next.distance - now.distance) > 1e-6) {
-      setCamera(next);
+      setCamera(link.orbited(next));
     }
   };
 
@@ -132,7 +134,7 @@ export default function Preview3D() {
         <PersonModel key={p.id} person={p} size={size} />
       ))}
       <OrbitControls makeDefault enableDamping={false} onChange={onChange as never} />
-      <CameraSync camera={camera} />
+      <CameraSync camera={camera} link={link} />
     </Canvas>
   );
 }

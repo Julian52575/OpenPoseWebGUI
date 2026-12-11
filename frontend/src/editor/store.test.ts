@@ -240,4 +240,22 @@ describe("tabs", () => {
     s.getState().undo();
     expect(s.getState().scene).toBe(before);
   });
+
+  test("switching or closing tabs hands the 3D view a new camera object to move to", () => {
+    const s = createEditorStore();
+    const orbit = { yaw: 1, pitch: 0, distance: 10 };
+    s.getState().setCamera(orbit);
+    const first = s.getState().activeTab;
+    s.getState().newTab();
+    s.getState().switchTab(first);
+    expect(s.getState().camera3d).toEqual(orbit);
+    expect(s.getState().camera3d).not.toBe(orbit);
+    const back = s.getState().camera3d;
+    // Only the first tab left of the active one: closing it returns there.
+    for (const t of s.getState().tabs.slice(1)) s.getState().closeTab(t);
+    s.getState().newTab();
+    s.getState().closeTab(s.getState().activeTab);
+    expect(s.getState().camera3d).toEqual(orbit);
+    expect(s.getState().camera3d).not.toBe(back);
+  });
 });

@@ -106,6 +106,9 @@ const freshDoc = (project?: Project): Doc => {
   return { scene, past: [], future: [], lastCoalesce: null, selection: null, selectedNodes: [], camera3d };
 };
 
+/** A copy of the camera: the 3D view only moves to camera states it did not report itself. */
+const restored = (doc: Doc): Doc => ({ ...doc, camera3d: { ...doc.camera3d } });
+
 const docOf = (s: EditorState): Doc => ({
   scene: s.scene,
   past: s.past,
@@ -248,7 +251,7 @@ export const createEditorStore = () =>
       const doc = s.stash[id];
       if (id === s.activeTab || !doc) return;
       const { [id]: _, ...rest } = s.stash;
-      set({ ...doc, activeTab: id, stash: { ...rest, [s.activeTab]: docOf(s) } });
+      set({ ...restored(doc), activeTab: id, stash: { ...rest, [s.activeTab]: docOf(s) } });
     },
     closeTab: (id) => {
       const s = get();
@@ -264,7 +267,7 @@ export const createEditorStore = () =>
         // Like a browser: the tab to the right, or else the one to the left.
         const next = tabs[Math.min(s.tabs.indexOf(id), tabs.length - 1)];
         const { [next]: doc, ...others } = stash;
-        set({ ...doc, tabs, activeTab: next, stash: others });
+        set({ ...restored(doc), tabs, activeTab: next, stash: others });
       }
     },
     loadWorkspace: (projects, active) => {
