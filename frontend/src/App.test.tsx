@@ -1,9 +1,169 @@
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { IDBFactory } from "fake-indexeddb";
 import App from "./App";
+import { useEditor } from "./editor/store";
+import { serializeProject } from "./io/project";
+import { saveProject } from "./persistence/autosave";
+import { expectNoA11yViolations } from "./test/axe";
+import { flat, standingPerson, STANDING } from "./test/fixtures";
+import { resetStores } from "./test/resetStore";
+
+const poseFile = (data: unknown, name = "pose.json") =>
+  new File([JSON.stringify(data)], name, { type: "application/json" });
+const onePose = { canvas_width: 512, canvas_height: 768, people: [{ pose_keypoints_2d: flat(STANDING) }] };
+
+async function renderApp() {
+  const user = userEvent.setup();
+  const view = render(<App />);
+  // Wait for the autosave restore to settle.
+  await waitFor(() => expect(screen.getByRole("heading", { name: "People" })).toBeInTheDocument());
+  await act(() => new Promise((r) => setTimeout(r, 0)));
+  return { user, ...view };
+}
+
+async function openFile(user: ReturnType<typeof userEvent.setup>, file: File) {
+  await user.upload(screen.getByLabelText("Open a pose JSON, project file or reference image"), file);
+}
+
+beforeEach(() => {
+  globalThis.indexedDB = new IDBFactory();
+  resetStores();
+});
 
 describe("App", () => {
-  test("renders the title", () => {
-    render(<App />);
+  test("renders the editor and has no accessibility violations", async () => {
+    await renderApp();
     expect(screen.getByRole("heading", { name: "OpenPose Editor" })).toBeInTheDocument();
+    expect(screen.getByRole("application", { name: /Pose editor canvas/ })).toBeInTheDocument();
+    expect(screen.getByText(/needs WebGL/)).toBeInTheDocument();
+    await expectNoA11yViolations();
+  });
+
+  test("imports a JSON file into an empty scene", async () => {
+    const { user } = await renderApp();
+    await openFile(user, poseFile(onePose));
+    expect(await screen.findByRole("button", { name: "Person 1" })).toHaveAttribute("aria-pressed", "true");
+    expect(useEditor.getState().scene.canvas).toEqual({ width: 512, height: 768 });
+    expect(screen.getByText("Imported 1 person.")).toBeInTheDocument();
+  });
+
+  test("asks to replace or add when the scene has people", async () => {
+    const { user } = await renderApp();
+    await openFile(user, poseFile(onePose));
+    await screen.findByRole("button", { name: "Person 1" });
+    await openFile(user, poseFile(onePose));
+    const dialog = await screen.findByRole("dialog", { name: "Import" });
+    await expectNoA11yViolations();
+    await user.click(within(dialog).getByRole("button", { name: "Add to scene" }));
+    expect(await screen.findByRole("button", { name: "Person 2" })).toBeInTheDocument();
+
+    await openFile(user, poseFile(onePose));
+    await user.click(await screen.findByRole("button", { name: "Replace scene" }));
+    await waitFor(() => expect(useEditor.getState().scene.people).toHaveLength(1));
+
+    await openFile(user, poseFile(onePose));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(useEditor.getState().scene.people).toHaveLength(1);
+  });
+
+  test("a broken file shows an error and leaves the scene untouched", async () => {
+    const { user } = await renderApp();
+    await openFile(user, poseFile(onePose));
+    await screen.findByRole("button", { name: "Person 1" });
+    const before = useEditor.getState().scene;
+    await openFile(user, poseFile({ people: [{ pose_keypoints_2d: [1, 2] }] }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/not a multiple of 3/);
+    expect(useEditor.getState().scene).toBe(before);
+    await user.click(screen.getByRole("button", { name: /Dismiss: File, person 1/ }));
+    expect(screen.queryByText(/not a multiple of 3/)).not.toBeInTheDocument();
+  });
+
+  test("opens a project file with its reference image and depth", async () => {
+    const { user } = await renderApp();
+    const p = standingPerson();
+    p.body[0].z = 33;
+    const text = serializeProject({
+      canvas: { width: 600, height: 400 },
+      people: [p],
+      reference: { dataUrl: "data:image/png;base64,AAAA", x: 1, y: 2, scale: 1, opacity: 0.4, locked: true },
+      camera3d: { yaw: 0.3, pitch: 0, distance: 700 },
+    });
+    await openFile(user, new File([text], "x.openpose-project.json", { type: "application/json" }));
+    await screen.findByRole("button", { name: "Person 1" });
+    const s = useEditor.getState();
+    expect(s.scene.canvas).toEqual({ width: 600, height: 400 });
+    expect(s.scene.people[0].body[0].z).toBe(33);
+    expect(s.camera3d.distance).toBe(700);
+    expect(screen.getByRole("checkbox", { name: "Locked" })).toBeChecked();
+  });
+
+  test("rejects other file types", async () => {
+    await renderApp();
+    const input = screen.getByLabelText("Open a pose JSON, project file or reference image");
+    fireEvent.change(input, { target: { files: [new File(["x"], "notes.txt", { type: "text/plain" })] } });
+    expect(await screen.findByRole("alert")).toHaveTextContent("notes.txt: only JSON files and images can be opened.");
+  });
+
+  test("restores the autosave on start", async () => {
+    await saveProject({
+      canvas: { width: 300, height: 300 },
+      people: [standingPerson({ name: "Saved" })],
+      reference: null,
+      camera3d: { yaw: 0, pitch: 0, distance: 1000 },
+    });
+    await renderApp();
+    expect(await screen.findByRole("button", { name: "Saved" })).toBeInTheDocument();
+    expect(useEditor.getState().past).toEqual([]);
+  });
+
+  test("drops files onto the page", async () => {
+    const { container } = await renderApp();
+    const app = container.querySelector(".app")!;
+    const dataTransfer = { types: ["Files"], files: [poseFile(onePose)] };
+    fireEvent.dragOver(app, { dataTransfer });
+    expect(screen.getByText(/Drop a pose JSON/)).toBeInTheDocument();
+    fireEvent.drop(app, { dataTransfer });
+    expect(await screen.findByRole("button", { name: "Person 1" })).toBeInTheDocument();
+    expect(screen.queryByText(/Drop a pose JSON/)).not.toBeInTheDocument();
+  });
+
+  test("keyboard undo and redo, but not inside text fields", async () => {
+    const { user } = await renderApp();
+    await openFile(user, poseFile(onePose));
+    await screen.findByRole("button", { name: "Person 1" });
+    await user.keyboard("{Control>}z{/Control}");
+    expect(useEditor.getState().scene.people).toHaveLength(0);
+    await user.keyboard("{Control>}{Shift>}z{/Shift}{/Control}");
+    expect(useEditor.getState().scene.people).toHaveLength(1);
+    await user.keyboard("{Control>}z{/Control}");
+    await user.keyboard("{Control>}y{/Control}");
+    expect(useEditor.getState().scene.people).toHaveLength(1);
+    // Undo dropped the selection; pick the person again to reach the name field.
+    await user.click(screen.getByRole("button", { name: "Person 1" }));
+    await user.click(screen.getByRole("textbox", { name: "Name" }));
+    await user.keyboard("{Control>}z{/Control}");
+    expect(useEditor.getState().scene.people).toHaveLength(1);
+  });
+
+  test("new scene asks first", async () => {
+    const { user } = await renderApp();
+    await openFile(user, poseFile(onePose));
+    await screen.findByRole("button", { name: "Person 1" });
+    await user.click(screen.getByRole("button", { name: "New scene" }));
+    await user.click(within(screen.getByRole("dialog", { name: "New scene" })).getByRole("button", { name: "Cancel" }));
+    expect(useEditor.getState().scene.people).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "New scene" }));
+    await user.click(screen.getByRole("button", { name: "Clear and start again" }));
+    await waitFor(() => expect(useEditor.getState().scene.people).toHaveLength(0));
+  });
+
+  test("the 3D preview can be collapsed", async () => {
+    const { user } = await renderApp();
+    const toggle = screen.getByRole("button", { name: "Collapse" });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await user.click(toggle);
+    expect(screen.getByRole("button", { name: "Expand" })).toHaveAttribute("aria-expanded", "false");
   });
 });

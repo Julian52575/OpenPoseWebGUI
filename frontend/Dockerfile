@@ -5,6 +5,8 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
+# The release image serves the app at the root, not under the Pages path.
+ENV VITE_BASE=/
 RUN npm run build
 
 FROM docker.io/library/node:24-slim

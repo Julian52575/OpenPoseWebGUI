@@ -27,9 +27,13 @@ test *args:
 test-watch:
     cd frontend && npm run test:watch
 
-# Run the tests with a coverage report (frontend/coverage/)
+# Run the tests with a coverage report (frontend/coverage/); fails under 90 % of lines in the core folders
 coverage:
     cd frontend && npm run test:coverage
+
+# End-to-end and accessibility tests in Chromium and Firefox, on the production build (extra arguments go to playwright)
+e2e *args:
+    cd frontend && npx playwright test "$@"
 
 # Lint the TypeScript sources
 lint:
@@ -44,7 +48,7 @@ build:
     cd frontend && npm run build
 
 # Everything that must pass before a commit lands on main
-check: lint typecheck test build lint-shell lint-docker
+check: lint typecheck coverage build e2e lint-shell lint-docker lint-workflows
     nix flake check --no-build
 
 #### Lint (repository tooling)
@@ -53,9 +57,20 @@ check: lint typecheck test build lint-shell lint-docker
 lint-shell:
     shellcheck .githooks/*
 
+# actionlint and zizmor on the GitHub Actions workflows
+lint-workflows:
+    actionlint
+    zizmor --offline .github/workflows
+
 # hadolint every Dockerfile (runs the hadolint image, nothing to install)
 lint-docker:
     for f in frontend/*Dockerfile; do docker run --rm -i -v "$PWD/.hadolint.yaml:/.config/hadolint.yaml:ro" docker.io/hadolint/hadolint:v2.16.1-alpine hadolint - < "$f"; done
+
+#### Templates
+
+# Rebuild frontend/src/templates/poses.json from the credited sources: `just templates <studio checkout> <rkopenpose.html> <civitai zip>`
+templates studio rock civitai:
+    python3 scripts/import_templates.py "$1" "$2" "$3"
 
 #### Container (host's root Docker daemon)
 
