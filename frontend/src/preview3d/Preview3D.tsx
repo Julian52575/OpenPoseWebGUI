@@ -125,6 +125,8 @@ export default function Preview3D() {
   return (
     <Canvas
       camera={{ position: initial, fov: 50, near: 1, far: 20000 }}
+      // A bare div may not carry aria-label (axe: aria-prohibited-attr).
+      role="img"
       aria-label={`3D preview, camera yaw ${Math.round((camera.yaw * 180) / Math.PI)}°`}
       onPointerMissed={() => undefined}
     >
