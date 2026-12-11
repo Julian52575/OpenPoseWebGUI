@@ -4,6 +4,7 @@ import { importText } from "../io/importText";
 import { newId } from "../model/person";
 import type { Person } from "../model/types";
 import { SET_NAMES } from "../model/types";
+import { keepOnHotUpdate } from "../editor/hmr";
 import { run } from "../persistence/db";
 import type { PoseTemplate } from "./templates";
 
@@ -137,6 +138,7 @@ export const useUserFolders = create<FoldersState>()((set, get) => ({
     await deleteFolder(id).catch(() => undefined);
   },
 }));
+keepOnHotUpdate(import.meta.hot, "userFolders", useUserFolders);
 
 /** Reads picked files (from an `<input webkitdirectory>`), keeping only JSON. */
 export async function readPoseFiles(files: Iterable<File>): Promise<PoseFile[]> {

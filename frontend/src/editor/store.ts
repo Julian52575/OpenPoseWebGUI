@@ -3,6 +3,7 @@ import { estimateDepth } from "../model/depth";
 import { clonePerson, nextPersonName } from "../model/person";
 import type { Camera3d, Person, Project, Scene, SetName } from "../model/types";
 import { DEFAULT_CAMERA, DEFAULT_CANVAS, DEFAULT_NAME } from "../model/types";
+import { keepOnHotUpdate } from "./hmr";
 import { applyCommand, type Command, type NodeRef } from "./commands";
 
 export type { NodeRef };
@@ -97,7 +98,8 @@ export const emptyScene = (): Scene => ({ name: DEFAULT_NAME, canvas: { ...DEFAU
 
 let noticeId = 0;
 let tabId = 0;
-const nextTabId = () => `tab-${++tabId}`;
+// Random part: a hot update restarts the counter while old tabs stay open.
+const nextTabId = () => `tab-${++tabId}-${Math.random().toString(36).slice(2, 8)}`;
 
 const freshDoc = (project?: Project): Doc => {
   const { camera3d, ...scene } = project ?? { ...emptyScene(), camera3d: { ...DEFAULT_CAMERA } };
@@ -316,6 +318,9 @@ function validSelection(sel: Selection | null, scene: Scene): Selection | null {
 }
 
 export const useEditor = createEditorStore();
+keepOnHotUpdate(import.meta.hot, "editor", useEditor);
+// Ids carried over by a hot update must not be handed out again.
+noticeId = Math.max(0, ...useEditor.getState().notices.map((n) => n.id));
 
 export function currentProject(state: Pick<EditorState, "scene" | "camera3d">): Project {
   return { ...state.scene, camera3d: state.camera3d };
