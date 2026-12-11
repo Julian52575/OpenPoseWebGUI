@@ -20,6 +20,11 @@
         default = pkgs.mkShellNoCC {
           packages = import ./nix/tools.nix { inherit pkgs unstable; };
 
+          # Playwright uses these browsers instead of downloading its own.
+          PLAYWRIGHT_BROWSERS_PATH = import ./nix/playwright.nix { inherit pkgs unstable; };
+          PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1";
+
           shellHook = ''
             # --- .env ----------------------------------------------------
             if [ ! -e .env ] && [ -f .env.example ]; then

@@ -3,9 +3,11 @@
 # Docker is not here: the project uses the host's root Docker daemon.
 { pkgs, unstable }:
 map (file: pkgs.lib.getBin (import file { inherit pkgs unstable; })) [
+  ./actionlint.nix
   ./jq.nix
   ./just.nix
   ./lolcat.nix
   ./nodejs.nix
   ./shellcheck.nix
+  ./zizmor.nix
 ]
