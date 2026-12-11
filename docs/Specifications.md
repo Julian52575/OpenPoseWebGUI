@@ -224,7 +224,21 @@ F2) is optional: files written before it existed are read as `pose`.
   points are left alone. Left and right labels are kept, so a camera behind
   the pose gives a back view (F2, *front or back*).
 - A pose is only as 3D as its depths: with every `z` at 0, a side view
-  flattens it into a line.
+  flattens it into a line. *Guess depth* fills them in (one undo step, for
+  every person):
+  - A bone looks shorter when it points towards or away from the camera.
+    With typical adult proportions (relative to the neck-to-hip length), its
+    missing depth is `√(true length² − seen length²)`. The person's size
+    comes from the least foreshortened bone.
+  - Which way a bone points cannot be seen, so: arms reach forward, knees
+    come forward, shins go back, the nose is in front of the neck, and a
+    short torso leans its top towards the camera. "Forward" is towards the
+    camera for a front view and away for a back view. Narrow shoulders turn
+    away on the side the nose turned to.
+  - The neck is at depth 0. Hands and face move with their wrist and nose.
+  - It needs the neck and the shoulders or one whole limb; people without
+    them are left alone, and a notice names them. Any point can then be
+    corrected with its depth slider.
 
 ### F5 Export
 
@@ -417,6 +431,7 @@ frontend/src/
 | 19 | Front / back | Turning around swaps left and right labels; positions are unchanged. |
 | 20 | Tabs | Several poses open at once, one per tab, each with its own undo history; all autosaved. Tabs are plain buttons (each has a close button, which ARIA tabs cannot hold). |
 | 21 | Camera re-render | The 3D camera re-renders the pose orthographically around its centre, and then becomes the front camera again. Perspective was left out: pose depths are in canvas pixels with no focal length to go with them. |
+| 22 | Depth guess | From bone foreshortening and typical proportions, with fixed rules for the direction a bone points; no machine-learning model (it would mean a large download or a server). |
 
 ## 10. Open questions
 

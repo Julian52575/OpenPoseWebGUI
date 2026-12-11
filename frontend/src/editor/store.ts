@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { estimateDepth } from "../model/depth";
 import { clonePerson, nextPersonName } from "../model/person";
 import type { Camera3d, Person, Project, Scene, SetName } from "../model/types";
 import { DEFAULT_CAMERA, DEFAULT_CANVAS, DEFAULT_NAME } from "../model/types";
@@ -79,6 +80,8 @@ export interface EditorState {
   addPeople: (people: Person[]) => void;
   duplicatePerson: (personId: string) => void;
   deletePerson: (personId: string) => void;
+  /** Guesses every person's depth from bone lengths, and says who could not be read. */
+  guessDepth: () => void;
   /** Re-renders the pose as the 3D camera sees it, then makes that camera the front one. */
   applyCameraView: () => void;
   /** Opens a tab, empty or holding `project`, and switches to it. */
@@ -213,6 +216,15 @@ export const createEditorStore = () =>
       set(selected({ personId: moved.id, point: null }));
     },
     deletePerson: (personId) => get().dispatch({ type: "deletePerson", personId }),
+    guessDepth: () => {
+      const { people } = get().scene;
+      if (people.length === 0) return;
+      const failed = people.filter((p) => estimateDepth(p) === null).map((p) => p.name);
+      get().dispatch({ type: "estimateDepth" });
+      const done = people.length - failed.length;
+      if (done > 0) get().notify("info", `Depth guessed for ${done} ${done === 1 ? "person" : "people"}. Check it in the 3D view: arms and knees are assumed to point towards the camera.`);
+      if (failed.length > 0) get().notify("warning", `No depth for ${failed.join(", ")}: the neck and at least one whole limb or the shoulders must be visible.`);
+    },
     applyCameraView: () => {
       const { yaw, pitch, distance } = get().camera3d;
       get().dispatch({ type: "viewFrom", view: { yaw, pitch } });

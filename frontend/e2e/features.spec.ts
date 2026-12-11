@@ -177,4 +177,8 @@ test("camera: turn it, preview on the canvas, and re-render the pose from there"
   expect(after[0]).not.toBeCloseTo(before[0], 0);
   await page.getByRole("button", { name: "Person 1" }).click();
   await expect(page.getByText("Facing away: the AI draws the back.")).toBeVisible();
+
+  await page.getByRole("button", { name: "Guess depth" }).click();
+  await expect(page.getByText(/^Depth guessed for 1 person\./)).toBeVisible();
+  await expectAccessible(page);
 });

@@ -1,3 +1,4 @@
+import { estimateDepth } from "../model/depth";
 import { isFrontView, viewPeople, type View } from "../model/camera";
 import { createDefaultPart } from "../model/defaultParts";
 import { mirrorPerson, rotatePerson, scalePerson, translatePerson, translatePoints, turnAround, type Vec2 } from "../model/geometry";
@@ -27,6 +28,8 @@ export type Command =
   | { type: "turnPerson"; personId: string }
   /** Re-renders every person as a camera at this view sees them. */
   | { type: "viewFrom"; view: View }
+  /** Replaces each person's depths by a guess from bone lengths; people it cannot read are left alone. */
+  | { type: "estimateDepth" }
   | { type: "deletePerson"; personId: string }
   | { type: "renamePerson"; personId: string; name: string }
   | { type: "setEditPart"; personId: string; part: PartName; enabled: boolean }
@@ -101,6 +104,10 @@ export function applyCommand(scene: Scene, cmd: Command): Scene {
       return updatePerson(scene, cmd.personId, (p) => scalePerson(p, cmd.factor, cmd.center));
     case "mirrorPerson":
       return updatePerson(scene, cmd.personId, (p) => mirrorPerson(p));
+    case "estimateDepth": {
+      const people = scene.people.map((p) => estimateDepth(p) ?? p);
+      return people.every((p, i) => p === scene.people[i]) ? scene : { ...scene, people };
+    }
     case "viewFrom":
       return isFrontView(cmd.view) ? scene : { ...scene, people: viewPeople(scene.people, cmd.view) };
     case "turnPerson":

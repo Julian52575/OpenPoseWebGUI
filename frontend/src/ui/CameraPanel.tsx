@@ -36,6 +36,7 @@ export default function CameraPanel() {
   const camera = useEditor((s) => s.camera3d);
   const setCamera = useEditor((s) => s.setCamera);
   const apply = useEditor((s) => s.applyCameraView);
+  const guessDepth = useEditor((s) => s.guessDepth);
   const hasPeople = useEditor((s) => s.scene.people.length > 0);
   const front = isFrontView(camera);
   const yaw = degrees(camera.yaw);
@@ -59,7 +60,19 @@ export default function CameraPanel() {
         <button type="button" disabled={front} onClick={() => setCamera({ ...camera, yaw: 0, pitch: 0 })}>
           Back to front
         </button>
+        <button
+          type="button"
+          disabled={!hasPeople}
+          onClick={guessDepth}
+          title="Replaces every point's depth, guessed from how short each bone looks"
+        >
+          Guess depth
+        </button>
       </div>
+      <p className="hint">
+        Flat poses turn into a line from the side. <em>Guess depth</em> works it out from bone lengths; fix any point
+        with its depth slider.
+      </p>
     </fieldset>
   );
 }

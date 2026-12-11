@@ -216,6 +216,8 @@ describe("App", () => {
     expect(screen.getByText("Front camera: the pose as it is. Turn the camera to see it from elsewhere.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Undo" }));
     expect(useEditor.getState().scene.people[0].body.map((k) => k.x)).toEqual(before);
+    await user.click(screen.getByRole("button", { name: "Guess depth" }));
+    expect(useEditor.getState().notices.at(-1)?.text).toMatch(/^Depth guessed for 1 person\./);
     fireEvent.change(screen.getByRole("slider", { name: "Height" }), { target: { value: "30" } });
     await user.click(screen.getByRole("button", { name: "Back to front" }));
     expect(useEditor.getState().camera3d).toMatchObject({ yaw: 0, pitch: 0 });

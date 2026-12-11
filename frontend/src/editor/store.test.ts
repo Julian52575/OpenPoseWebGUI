@@ -223,4 +223,21 @@ describe("tabs", () => {
     s.getState().undo();
     expect(s.getState().scene).toBe(before);
   });
+
+  test("guessing depth is one undo step and names the people it could not read", () => {
+    const s = createEditorStore();
+    s.getState().guessDepth();
+    expect(s.getState().notices).toEqual([]);
+    const headless = standingPerson();
+    headless.body[1] = { x: 0, y: 0, z: 0, c: 0 };
+    s.getState().addPeople([standingPerson(), headless]);
+    const before = s.getState().scene;
+    s.getState().guessDepth();
+    expect(s.getState().scene.people[0].body.some((k) => k.z !== 0)).toBe(true);
+    expect(s.getState().scene.people[1]).toBe(before.people[1]);
+    expect(s.getState().notices.map((n) => n.kind)).toEqual(["info", "warning"]);
+    expect(s.getState().notices[1].text).toMatch(/^No depth for Person 2:/);
+    s.getState().undo();
+    expect(s.getState().scene).toBe(before);
+  });
 });

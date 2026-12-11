@@ -148,4 +148,11 @@ describe("applyCommand", () => {
     expect(turned.people).toHaveLength(2);
     expect(turned.people[0].body[0].x).not.toBeCloseTo(scene.people[0].body[0].x);
   });
+
+  test("estimateDepth leaves unreadable people alone, and an unreadable scene unchanged", () => {
+    const blind = standingPerson();
+    blind.body[1] = { x: 0, y: 0, z: 0, c: 0 };
+    const scene = { ...emptyScene(), people: [blind] };
+    expect(applyCommand(scene, { type: "estimateDepth" })).toBe(scene);
+  });
 });

@@ -21,7 +21,8 @@ The product specification lives in
   image to trace over.
 - Several poses at once, one per tab.
 - Depth per point and a 3D preview with each person's facing arrow; turn
-  its camera and re-render the pose as seen from there.
+  its camera and re-render the pose as seen from there; *Guess depth* fills
+  in depth for flat poses from their bone lengths.
 - Name the pose, then export the JSON, the ControlNet skeleton PNG (pixel-matched to `draw_pose`),
   either to the clipboard, or a project file; autosave in IndexedDB.
 - Works offline once loaded; makes no network requests.
