@@ -2,10 +2,12 @@
 
 A frontend-only web app to import, edit and export
 [OpenPose](https://github.com/CMU-Perceptual-Computing-Lab/openpose) JSON
-files. Everything runs in the browser: no backend, no upload.
+files.    
+It handles multiple skeleton, multiple scenes and a 3d view whose camera POV can alter the skeleton !    
 
-The product specification lives in
-[`docs/Specifications.md`](docs/Specifications.md).
+<img width="1671" height="1321" alt="image" src="https://github.com/user-attachments/assets/9498be6b-0468-407f-b8a6-158d3ecee8fd" />
+
+**Use it right now at  https://julian52575.github.io/OpenPoseWebGUI/ !**
 
 ## What it does
 
