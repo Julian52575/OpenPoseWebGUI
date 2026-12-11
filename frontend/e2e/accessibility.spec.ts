@@ -23,7 +23,7 @@ test.describe("accessibility (axe, WCAG 2.2 AA)", () => {
     await expectAccessible(page, "[role=dialog]");
   });
 
-  test("credits, import and new-scene dialogs", async ({ page }) => {
+  test("credits, import and close-tab dialogs", async ({ page }) => {
     await openApp(page);
     await page.getByRole("button", { name: "About" }).click();
     await expectAccessible(page, "[role=dialog]");
@@ -35,7 +35,8 @@ test.describe("accessibility (axe, WCAG 2.2 AA)", () => {
     await expectAccessible(page, "[role=dialog]");
     await page.getByRole("button", { name: "Cancel" }).click();
 
-    await page.getByRole("button", { name: "New scene" }).click();
+    await page.getByRole("button", { name: "Close body-standing" }).click();
+    await expect(page.getByRole("dialog", { name: "Close tab" })).toBeVisible();
     await expectAccessible(page, "[role=dialog]");
   });
 

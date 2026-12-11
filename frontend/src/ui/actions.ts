@@ -3,12 +3,11 @@ import { serializeOpenPose } from "../io/openpose";
 import { importText, type Imported } from "../io/importText";
 import { PROJECT_EXTENSION, serializeProject } from "../io/project";
 import type { CanvasSize, ReferenceImage } from "../model/types";
-import { DEFAULT_CAMERA, DEFAULT_NAME } from "../model/types";
-import { clearProject } from "../persistence/autosave";
+import { DEFAULT_CAMERA, DEFAULT_CANVAS, DEFAULT_NAME } from "../model/types";
 import { skeletonPng } from "../render/exportPng";
 import { currentProject, emptyScene, useEditor } from "../editor/store";
 
-export type ImportMode = "replace" | "add";
+export type ImportMode = "replace" | "add" | "tab";
 
 const store = () => useEditor.getState();
 
@@ -33,12 +32,23 @@ export function applyImport(imported: Imported, mode: ImportMode) {
   const s = store();
   for (const n of imported.notices) s.notify("info", n);
   if (imported.kind === "project") {
-    const { project } = imported;
-    if (mode === "add") s.addPeople(project.people);
     // Projects saved before names existed take the file's name.
-    else s.loadProject(project.name === DEFAULT_NAME && imported.fileName ? { ...project, name: imported.fileName } : project);
+    const project =
+      imported.project.name === DEFAULT_NAME && imported.fileName ? { ...imported.project, name: imported.fileName } : imported.project;
+    if (mode === "add") s.addPeople(project.people);
+    else if (mode === "tab") s.newTab(project);
+    else s.loadProject(project);
   } else if (mode === "add") {
     s.addPeople(imported.people);
+  } else if (mode === "tab") {
+    s.newTab({
+      ...emptyScene(),
+      name: imported.fileName ?? DEFAULT_NAME,
+      canvas: imported.canvas ?? { ...DEFAULT_CANVAS },
+      people: imported.people,
+      camera3d: { ...DEFAULT_CAMERA },
+    });
+    store().select(imported.people[0] ? { personId: imported.people[0].id, point: null } : null);
   } else {
     s.dispatch({
       type: "replaceScene",
@@ -174,7 +184,5 @@ export const copyPng = () =>
     store().notify("info", "PNG copied to the clipboard.");
   });
 
-export async function newScene() {
-  store().loadProject({ ...emptyScene(), camera3d: { ...DEFAULT_CAMERA } }, true);
-  await clearProject().catch(() => undefined);
-}
+/** A new scene opens in a new tab; the others are kept. */
+export const newScene = () => store().newTab();

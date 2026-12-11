@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { currentProject, useEditor } from "./editor/store";
-import { createAutosaver, loadProject } from "./persistence/autosave";
+import { useEditor, workspace } from "./editor/store";
+import { createAutosaver, loadWorkspace } from "./persistence/autosave";
 import { hasWebGL } from "./preview3d/webgl";
+import CameraPanel from "./ui/CameraPanel";
 import CanvasEditor from "./ui/CanvasEditor";
 import CreditsDialog from "./ui/CreditsDialog";
 import { openFiles } from "./ui/files";
@@ -12,6 +13,7 @@ import PeoplePanel from "./ui/PeoplePanel";
 import ReferencePanel from "./ui/ReferencePanel";
 import TemplateLibrary from "./ui/TemplateLibrary";
 import Splitter from "./ui/Splitter";
+import TabBar from "./ui/TabBar";
 import Toolbar from "./ui/Toolbar";
 import { usePanelWidth } from "./ui/usePanelWidth";
 
@@ -27,9 +29,9 @@ function useAutosave() {
   const [restored, setRestored] = useState(false);
   useEffect(() => {
     let cancelled = false;
-    loadProject()
-      .then((p) => {
-        if (!cancelled && p) useEditor.getState().loadProject(p, true);
+    loadWorkspace()
+      .then((w) => {
+        if (!cancelled && w) useEditor.getState().loadWorkspace(w.projects, w.active);
       })
       .catch(() => useEditor.getState().notify("warning", STORAGE_WARNING))
       .finally(() => !cancelled && setRestored(true));
@@ -41,7 +43,9 @@ function useAutosave() {
     if (!restored) return;
     const saver = createAutosaver(() => useEditor.getState().notify("warning", STORAGE_WARNING));
     const unsubscribe = useEditor.subscribe((s, prev) => {
-      if (s.scene !== prev.scene || s.camera3d !== prev.camera3d) saver.schedule(currentProject(s));
+      if (s.scene !== prev.scene || s.camera3d !== prev.camera3d || s.tabs !== prev.tabs || s.activeTab !== prev.activeTab) {
+        saver.schedule(workspace(s));
+      }
     });
     const flush = () => void saver.flush();
     window.addEventListener("pagehide", flush);
@@ -103,6 +107,7 @@ export default function App() {
       }}
     >
       <Toolbar onOpenTemplates={() => setTemplatesOpen(true)} onOpenCredits={() => setCreditsOpen(true)} />
+      <TabBar />
       <main className="workspace" style={{ gridTemplateColumns: `${left}px auto minmax(0, 1fr) auto ${right}px` }}>
         <aside id="scene-panel" className="sidebar" aria-label="Scene" inert={left === 0} style={left === 0 ? COLLAPSED : undefined}>
           <PeoplePanel onAdd={() => setTemplatesOpen(true)} />
@@ -146,6 +151,7 @@ export default function App() {
                 ))}
               <p className="hint">Drag to orbit, scroll to zoom, right-drag to pan. Click a point to select it.</p>
             </div>
+            <CameraPanel />
           </section>
         </aside>
       </main>

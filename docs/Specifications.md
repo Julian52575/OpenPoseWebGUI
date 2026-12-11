@@ -171,7 +171,13 @@ F2) is optional: files written before it existed are read as `pose`.
 - **View:** zoom and pan, without changing coordinates. A toggle for point
   labels.
 - **Undo / redo** for every change (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z).
-- **Pose name:** a text box in the toolbar names the scene. Exports are
+- **Tabs:** each pose opens in its own tab, with its own name, people,
+  reference image, 3D camera, selection and undo history. *New scene* (or
+  *+*) opens an empty tab; opening a file over a pose offers *Open in new
+  tab*, *Replace scene* or *Add to scene*. A tab shows the pose name;
+  closing one that holds people or an image asks first. Closing the last
+  tab leaves an empty one.
+- **Pose name:** a text box in the toolbar names the scene and its tab. Exports are
   named after it (`<name>.json`, `<name>.png`, `<name>.openpose-project.json`,
   with characters that file systems refuse replaced by `-`). Opening a file
   takes its name; it defaults to `pose`. The name is saved in the project
@@ -197,9 +203,28 @@ F2) is optional: files written before it existed are read as `pose`.
   the ControlNet colours. The camera orbits, zooms and pans.
 - A **facing arrow** for each person, from the chest, pointing along the
   normal of the plane through both shoulders and the hips.
-- Read-only: clicking in the 3D view selects a person or point, but moves
-  nothing. The camera never changes the exported data.
+- Clicking in the 3D view selects a person or point, but moves nothing.
 - Layout: the 3D view sits next to the canvas, and can be collapsed.
+
+#### Re-rendering from another camera
+
+- The current pose is what a **front camera** sees: in front of the pose,
+  looking straight at it (yaw 0°, pitch 0°).
+- The 3D view's camera is that camera. Orbit it, or use the *Turn around*
+  (yaw, −180°…180°) and *Height* (pitch, −89°…89°) sliders, which work
+  without a mouse and without WebGL.
+- While the camera is not at the front, the 2D canvas previews the pose as
+  this camera sees it, over the faded current pose. The data does not
+  change.
+- *Re-render from this camera* replaces every person's points with that
+  view (one undo step), and the camera returns to the front: the new pose
+  is now what the front camera sees, and can be turned again.
+- The projection is orthographic: points turn around the centre of all
+  visible points, which stays in place, and depth turns with them. Hidden
+  points are left alone. Left and right labels are kept, so a camera behind
+  the pose gives a back view (F2, *front or back*).
+- A pose is only as 3D as its depths: with every `z` at 0, a side view
+  flattens it into a line.
 
 ### F5 Export
 
@@ -216,9 +241,10 @@ preprocessor and the same pose drawn here look the same.
 
 ### F6 Autosave
 
-- The scene, reference image and 3D camera are saved in the browser
-  (IndexedDB) shortly after each change, and restored on the next visit.
-- *New scene* clears it, after a confirmation.
+- Every open tab (scene, reference image, 3D camera) and which one is active
+  are saved in the browser (IndexedDB) shortly after each change, and
+  restored on the next visit. Undo history is not saved.
+- A save from before tabs is restored as one tab.
 - Nothing leaves the browser. If storage fails (private mode, quota), a
   notice says that work is only kept by exporting a project file.
 
@@ -389,6 +415,8 @@ frontend/src/
 | 17 | PNG rendering | Exported through an aliased rasteriser that copies OpenCV's algorithms, so it matches ControlNet's `draw_pose`; the editor canvas stays antialiased. |
 | 18 | User pose folders | Picked with `<input webkitdirectory>` and copied into IndexedDB; the File System Access API would keep a live link but is Chromium-only. |
 | 19 | Front / back | Turning around swaps left and right labels; positions are unchanged. |
+| 20 | Tabs | Several poses open at once, one per tab, each with its own undo history; all autosaved. Tabs are plain buttons (each has a close button, which ARIA tabs cannot hold). |
+| 21 | Camera re-render | The 3D camera re-renders the pose orthographically around its centre, and then becomes the front camera again. Perspective was left out: pose depths are in canvas pixels with no focal length to go with them. |
 
 ## 10. Open questions
 

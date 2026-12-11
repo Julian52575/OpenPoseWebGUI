@@ -1,3 +1,4 @@
+import { isFrontView, viewPeople } from "../model/camera";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { editableSets, hitTest, personHandles } from "../editor/hitTest";
 import { sameNode, useEditor, type EditorState } from "../editor/store";
@@ -70,7 +71,16 @@ function draw(ctx: CanvasRenderingContext2D, el: HTMLCanvasElement, s: EditorSta
       ctx.restore();
     }
   }
-  drawPose(ctx, people, { showPart: (p, part) => p.editParts[part] });
+  if (isFrontView(s.camera3d)) {
+    drawPose(ctx, people, { showPart: (p, part) => p.editParts[part] });
+  } else {
+    // Preview of a re-render: the pose stays editable underneath, faded.
+    ctx.save();
+    ctx.globalAlpha = 0.3;
+    drawPose(ctx, people, { showPart: (p, part) => p.editParts[part] });
+    ctx.restore();
+    drawPose(ctx, viewPeople(people, s.camera3d), { showPart: (p, part) => p.editParts[part] });
+  }
 
   const px = 1 / view.zoom;
   const sel = s.selection;

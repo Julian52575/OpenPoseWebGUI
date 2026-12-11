@@ -127,3 +127,54 @@ test("side panels resize by dragging their border, down to the border alone", as
   await page.getByRole("separator", { name: "Resize the properties panel" }).press("Enter");
   await expect(page.getByRole("heading", { name: "3D preview" })).toBeVisible();
 });
+
+test("tabs: several poses side by side, each kept after a reload", async ({ page }) => {
+  await openApp(page);
+  await importFile(page, fixture("body-standing.json"));
+  await page.getByRole("button", { name: "New scene" }).click();
+  await importFile(page, fixture("two-people.json"));
+  const tabs = page.getByRole("navigation", { name: "Open poses" });
+  await expect(tabs.getByRole("button", { name: "two-people", exact: true })).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("button", { name: "Person 2" })).toBeVisible();
+  // Opening a file over a pose offers a new tab.
+  await importFile(page, fixture("hands-shrug.json"));
+  await page.getByRole("button", { name: "Open in new tab" }).click();
+  await expect(tabs.getByRole("button", { name: "hands-shrug", exact: true })).toHaveAttribute("aria-current", "true");
+  await expectAccessible(page);
+
+  await tabs.getByRole("button", { name: "body-standing", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Person 2" })).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Pose name" })).toHaveValue("body-standing");
+  await page.waitForTimeout(1200);
+  await page.reload();
+  await expect(tabs.getByRole("button", { name: /^(body-standing|two-people|hands-shrug)$/ })).toHaveCount(3);
+  await expect(tabs.getByRole("button", { name: "body-standing", exact: true })).toHaveAttribute("aria-current", "true");
+  await tabs.getByRole("button", { name: "two-people", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Person 2" })).toBeVisible();
+});
+
+test("camera: turn it, preview on the canvas, and re-render the pose from there", async ({ page }) => {
+  await openApp(page);
+  await importFile(page, fixture("body-standing.json"));
+  const before = (await exportedJson(page)).data.people[0].pose_keypoints_2d;
+  const canvas = page.getByRole("application", { name: /Pose editor canvas/ });
+  const front = await canvas.screenshot();
+  const yaw = page.getByRole("slider", { name: "Turn around" });
+  await yaw.focus();
+  // Keyboard only: 180 steps of one degree, from the front to behind.
+  await yaw.press("End");
+  await expect(page.getByText("180°")).toBeVisible();
+  expect((await canvas.screenshot()).equals(front)).toBe(false);
+  // The preview changes nothing until re-rendered.
+  expect((await exportedJson(page)).data.people[0].pose_keypoints_2d).toEqual(before);
+  await expectAccessible(page);
+
+  await page.getByRole("button", { name: "Re-render from this camera" }).click();
+  await expect(yaw).toHaveValue("0");
+  const after = (await exportedJson(page)).data.people[0].pose_keypoints_2d;
+  // Seen from behind: mirrored around the pose's centre, same heights.
+  expect(after[1]).toBeCloseTo(before[1], 1);
+  expect(after[0]).not.toBeCloseTo(before[0], 0);
+  await page.getByRole("button", { name: "Person 1" }).click();
+  await expect(page.getByText("Facing away: the AI draws the back.")).toBeVisible();
+});

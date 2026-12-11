@@ -1,9 +1,8 @@
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { useEditor } from "../editor/store";
 import { copyJson, copyPng, exportJson, exportPng, exportProject, newScene } from "./actions";
 import CanvasSizeControl from "./CanvasSizeControl";
 import { openFiles } from "./files";
-import Modal from "./Modal";
 
 interface Props {
   onOpenTemplates: () => void;
@@ -12,7 +11,6 @@ interface Props {
 
 export default function Toolbar({ onOpenTemplates, onOpenCredits }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
-  const [confirmNew, setConfirmNew] = useState(false);
   const canUndo = useEditor((s) => s.past.length > 0);
   const canRedo = useEditor((s) => s.future.length > 0);
   const undo = useEditor((s) => s.undo);
@@ -26,7 +24,7 @@ export default function Toolbar({ onOpenTemplates, onOpenCredits }: Props) {
     <header className="toolbar">
       <h1>OpenPose Editor</h1>
       <div role="toolbar" aria-label="File" className="group">
-        <button type="button" onClick={() => setConfirmNew(true)}>
+        <button type="button" onClick={newScene} title="Opens a new tab; the others stay open">
           New scene
         </button>
         <button type="button" onClick={() => fileRef.current?.click()}>
@@ -90,26 +88,6 @@ export default function Toolbar({ onOpenTemplates, onOpenCredits }: Props) {
       <button type="button" onClick={onOpenCredits}>
         About
       </button>
-      {confirmNew && (
-        <Modal title="New scene" onClose={() => setConfirmNew(false)}>
-          <p>Start a new, empty scene? The current scene and its autosave are cleared; undo cannot bring them back.</p>
-          <div className="dialog-actions">
-            <button
-              type="button"
-              className="danger"
-              onClick={() => {
-                setConfirmNew(false);
-                void newScene();
-              }}
-            >
-              Clear and start again
-            </button>
-            <button type="button" onClick={() => setConfirmNew(false)}>
-              Cancel
-            </button>
-          </div>
-        </Modal>
-      )}
     </header>
   );
 }

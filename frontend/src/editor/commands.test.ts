@@ -2,6 +2,7 @@ import { BODY } from "../model/skeleton";
 import type { Scene } from "../model/types";
 import { kp, standingPerson } from "../test/fixtures";
 import { applyCommand } from "./commands";
+import { emptyScene } from "./store";
 
 const scene = (): Scene => ({ name: "pose", canvas: { width: 512, height: 768 }, people: [standingPerson()], reference: null });
 
@@ -138,5 +139,13 @@ describe("applyCommand", () => {
     });
     expect(both.people[0].rightHand[8].x).toBeCloseTo(tip.x + 10);
     expect(both.people[0].rightHand[7].x).toBeCloseTo(s.people[0].rightHand[7].x);
+  });
+
+  test("viewFrom re-renders every person; the front view is not a change", () => {
+    const scene = { ...emptyScene(), people: [standingPerson(), standingPerson()] };
+    expect(applyCommand(scene, { type: "viewFrom", view: { yaw: 0, pitch: 0 } })).toBe(scene);
+    const turned = applyCommand(scene, { type: "viewFrom", view: { yaw: Math.PI, pitch: 0 } });
+    expect(turned.people).toHaveLength(2);
+    expect(turned.people[0].body[0].x).not.toBeCloseTo(scene.people[0].body[0].x);
   });
 });

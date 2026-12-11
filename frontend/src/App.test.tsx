@@ -4,7 +4,7 @@ import { IDBFactory } from "fake-indexeddb";
 import App from "./App";
 import { useEditor } from "./editor/store";
 import { serializeProject } from "./io/project";
-import { saveProject } from "./persistence/autosave";
+import { loadWorkspace, saveWorkspace } from "./persistence/autosave";
 import { expectNoA11yViolations } from "./test/axe";
 import { flat, standingPerson, STANDING } from "./test/fixtures";
 import { resetStores } from "./test/resetStore";
@@ -106,15 +106,20 @@ describe("App", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("notes.txt: only JSON files and images can be opened.");
   });
 
-  test("restores the autosave on start", async () => {
-    await saveProject({
-      name: "pose", canvas: { width: 300, height: 300 },
-      people: [standingPerson({ name: "Saved" })],
+  test("restores every saved tab on start", async () => {
+    const project = (name: string, person: string) => ({
+      name,
+      canvas: { width: 300, height: 300 },
+      people: [standingPerson({ name: person })],
       reference: null,
       camera3d: { yaw: 0, pitch: 0, distance: 1000 },
     });
+    await saveWorkspace({ projects: [project("first", "A"), project("second", "Saved")], active: 1 });
     await renderApp();
     expect(await screen.findByRole("button", { name: "Saved" })).toBeInTheDocument();
+    const tabs = within(screen.getByRole("navigation", { name: "Open poses" }));
+    expect(tabs.getByRole("button", { name: "second" })).toHaveAttribute("aria-current", "true");
+    expect(tabs.getByRole("button", { name: "first" })).not.toHaveAttribute("aria-current");
     expect(useEditor.getState().past).toEqual([]);
   });
 
@@ -147,16 +152,74 @@ describe("App", () => {
     expect(useEditor.getState().scene.people).toHaveLength(1);
   });
 
-  test("new scene asks first", async () => {
+  test("new scene opens a tab; each tab keeps its pose, name and undo; all are autosaved", async () => {
+    const { user } = await renderApp();
+    await openFile(user, poseFile(onePose, "dancer.json"));
+    await screen.findByRole("button", { name: "Person 1" });
+    await user.click(screen.getByRole("button", { name: "New scene" }));
+    const tabs = within(screen.getByRole("navigation", { name: "Open poses" }));
+    expect(useEditor.getState().scene.people).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
+    await user.type(screen.getByRole("textbox", { name: "Pose name" }), "-two");
+    expect(tabs.getByRole("button", { name: "pose-two" })).toHaveAttribute("aria-current", "true");
+    await expectNoA11yViolations();
+
+    await user.click(tabs.getByRole("button", { name: "dancer" }));
+    expect(screen.getByRole("button", { name: "Person 1" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Pose name" })).toHaveValue("dancer");
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(useEditor.getState().scene.people).toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: "Redo" }));
+
+    await waitFor(async () => expect((await loadWorkspace())?.projects.map((p) => p.name)).toEqual(["dancer", "pose-two"]));
+
+    // An empty tab closes at once; one with a pose asks first.
+    await user.click(tabs.getByRole("button", { name: "Close pose-two" }));
+    expect(tabs.queryByRole("button", { name: "pose-two" })).not.toBeInTheDocument();
+    await user.click(tabs.getByRole("button", { name: "Close dancer" }));
+    await user.click(within(screen.getByRole("dialog", { name: "Close tab" })).getByRole("button", { name: "Cancel" }));
+    expect(useEditor.getState().scene.people).toHaveLength(1);
+    await user.click(tabs.getByRole("button", { name: "Close dancer" }));
+    await user.click(screen.getByRole("button", { name: "Close tab" }));
+    expect(useEditor.getState().scene.people).toHaveLength(0);
+    expect(tabs.getByRole("button", { name: "pose" })).toHaveAttribute("aria-current", "true");
+    await user.click(tabs.getByRole("button", { name: "New tab" }));
+    expect(tabs.getAllByRole("button", { name: /^Close/ })).toHaveLength(2);
+  });
+
+  test("a file can open in a new tab", async () => {
+    const { user } = await renderApp();
+    await openFile(user, poseFile(onePose, "first.json"));
+    await screen.findByRole("button", { name: "Person 1" });
+    await openFile(user, poseFile(onePose, "second.json"));
+    await user.click(await screen.findByRole("button", { name: "Open in new tab" }));
+    const tabs = within(screen.getByRole("navigation", { name: "Open poses" }));
+    expect(tabs.getByRole("button", { name: "second" })).toHaveAttribute("aria-current", "true");
+    expect(useEditor.getState().scene.people).toHaveLength(1);
+    expect(useEditor.getState().selection?.personId).toBe(useEditor.getState().scene.people[0].id);
+    expect(useEditor.getState().past).toEqual([]);
+  });
+
+  test("the camera panel previews a view on the canvas and re-renders the pose", async () => {
     const { user } = await renderApp();
     await openFile(user, poseFile(onePose));
     await screen.findByRole("button", { name: "Person 1" });
-    await user.click(screen.getByRole("button", { name: "New scene" }));
-    await user.click(within(screen.getByRole("dialog", { name: "New scene" })).getByRole("button", { name: "Cancel" }));
-    expect(useEditor.getState().scene.people).toHaveLength(1);
-    await user.click(screen.getByRole("button", { name: "New scene" }));
-    await user.click(screen.getByRole("button", { name: "Clear and start again" }));
-    await waitFor(() => expect(useEditor.getState().scene.people).toHaveLength(0));
+    const rerender = screen.getByRole("button", { name: "Re-render from this camera" });
+    expect(rerender).toBeDisabled();
+    const before = useEditor.getState().scene.people[0].body.map((k) => k.x);
+    fireEvent.change(screen.getByRole("slider", { name: "Turn around" }), { target: { value: "180" } });
+    expect(screen.getByText("180°")).toBeInTheDocument();
+    expect(useEditor.getState().scene.people[0].body.map((k) => k.x)).toEqual(before);
+    await user.click(rerender);
+    expect(useEditor.getState().camera3d.yaw).toBe(0);
+    expect(useEditor.getState().scene.people[0].body.map((k) => k.x)).not.toEqual(before);
+    expect(screen.getByText("Front camera: the pose as it is. Turn the camera to see it from elsewhere.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(useEditor.getState().scene.people[0].body.map((k) => k.x)).toEqual(before);
+    fireEvent.change(screen.getByRole("slider", { name: "Height" }), { target: { value: "30" } });
+    await user.click(screen.getByRole("button", { name: "Back to front" }));
+    expect(useEditor.getState().camera3d).toMatchObject({ yaw: 0, pitch: 0 });
+    await expectNoA11yViolations();
   });
 
   test("the 3D preview can be collapsed", async () => {

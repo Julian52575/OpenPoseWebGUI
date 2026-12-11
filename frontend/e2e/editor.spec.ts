@@ -136,7 +136,6 @@ test("project file keeps depth and reference image", async ({ page }) => {
   expect(project.reference.dataUrl).toMatch(/^data:image\/png;base64,/);
 
   await page.getByRole("button", { name: "New scene" }).click();
-  await page.getByRole("button", { name: "Clear and start again" }).click();
   await expect(page.getByText(/No one yet/)).toBeVisible();
   await page.getByLabel("Open a pose JSON, project file or reference image").setInputFiles({
     name: "pose.openpose-project.json",

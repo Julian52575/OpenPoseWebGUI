@@ -19,7 +19,9 @@ The product specification lives in
 - 177 pose templates from freely licensed collections (credits in
   *About*), your own pose folders (kept in the browser), and a reference
   image to trace over.
-- Depth per point and a read-only 3D preview with each person's facing arrow.
+- Several poses at once, one per tab.
+- Depth per point and a 3D preview with each person's facing arrow; turn
+  its camera and re-render the pose as seen from there.
 - Name the pose, then export the JSON, the ControlNet skeleton PNG (pixel-matched to `draw_pose`),
   either to the clipboard, or a project file; autosave in IndexedDB.
 - Works offline once loaded; makes no network requests.

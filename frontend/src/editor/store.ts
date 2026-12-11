@@ -29,6 +29,24 @@ export interface DispatchOptions {
 
 const HISTORY_LIMIT = 200;
 
+/** One tab's editing state; the active tab's lives in the top-level fields. */
+export interface Doc {
+  scene: Scene;
+  past: Scene[];
+  future: Scene[];
+  lastCoalesce: string | null;
+  selection: Selection | null;
+  selectedNodes: NodeRef[];
+  camera3d: Camera3d;
+}
+
+export interface TabInfo {
+  id: string;
+  name: string;
+  /** Whether closing it loses something: people or a reference image. */
+  hasContent: boolean;
+}
+
 export interface EditorState {
   scene: Scene;
   past: Scene[];
@@ -40,6 +58,11 @@ export interface EditorState {
   camera3d: Camera3d;
   showLabels: boolean;
   notices: Notice[];
+  /** Tab ids in display order. */
+  tabs: string[];
+  activeTab: string;
+  /** The inactive tabs. */
+  stash: Record<string, Doc>;
 
   dispatch: (cmd: Command, options?: DispatchOptions) => void;
   undo: () => void;
@@ -56,14 +79,45 @@ export interface EditorState {
   addPeople: (people: Person[]) => void;
   duplicatePerson: (personId: string) => void;
   deletePerson: (personId: string) => void;
+  /** Re-renders the pose as the 3D camera sees it, then makes that camera the front one. */
+  applyCameraView: () => void;
+  /** Opens a tab, empty or holding `project`, and switches to it. */
+  newTab: (project?: Project) => void;
+  switchTab: (id: string) => void;
+  /** Closing the last tab leaves a new empty one. */
+  closeTab: (id: string) => void;
+  /** Replaces every tab (restoring the autosave). */
+  loadWorkspace: (projects: readonly Project[], active: number) => void;
 }
 
 export const emptyScene = (): Scene => ({ name: DEFAULT_NAME, canvas: { ...DEFAULT_CANVAS }, people: [], reference: null });
 
 let noticeId = 0;
+let tabId = 0;
+const nextTabId = () => `tab-${++tabId}`;
+
+const freshDoc = (project?: Project): Doc => {
+  const { camera3d, ...scene } = project ?? { ...emptyScene(), camera3d: { ...DEFAULT_CAMERA } };
+  return { scene, past: [], future: [], lastCoalesce: null, selection: null, selectedNodes: [], camera3d };
+};
+
+const docOf = (s: EditorState): Doc => ({
+  scene: s.scene,
+  past: s.past,
+  future: s.future,
+  lastCoalesce: s.lastCoalesce,
+  selection: s.selection,
+  selectedNodes: s.selectedNodes,
+  camera3d: s.camera3d,
+});
+
+const FIRST_TAB = "tab-0";
 
 export const createEditorStore = () =>
   create<EditorState>()((set, get) => ({
+    tabs: [FIRST_TAB],
+    activeTab: FIRST_TAB,
+    stash: {},
     scene: emptyScene(),
     past: [],
     future: [],
@@ -159,7 +213,70 @@ export const createEditorStore = () =>
       set(selected({ personId: moved.id, point: null }));
     },
     deletePerson: (personId) => get().dispatch({ type: "deletePerson", personId }),
+    applyCameraView: () => {
+      const { yaw, pitch, distance } = get().camera3d;
+      get().dispatch({ type: "viewFrom", view: { yaw, pitch } });
+      set({ camera3d: { yaw: 0, pitch: 0, distance } });
+    },
+    newTab: (project) => {
+      const s = get();
+      const id = nextTabId();
+      const at = s.tabs.indexOf(s.activeTab) + 1;
+      set({
+        ...freshDoc(project),
+        tabs: [...s.tabs.slice(0, at), id, ...s.tabs.slice(at)],
+        activeTab: id,
+        stash: { ...s.stash, [s.activeTab]: docOf(s) },
+      });
+    },
+    switchTab: (id) => {
+      const s = get();
+      const doc = s.stash[id];
+      if (id === s.activeTab || !doc) return;
+      const { [id]: _, ...rest } = s.stash;
+      set({ ...doc, activeTab: id, stash: { ...rest, [s.activeTab]: docOf(s) } });
+    },
+    closeTab: (id) => {
+      const s = get();
+      if (!s.tabs.includes(id)) return;
+      const tabs = s.tabs.filter((t) => t !== id);
+      const { [id]: _, ...stash } = s.stash;
+      if (tabs.length === 0) {
+        const fresh = nextTabId();
+        set({ ...freshDoc(), tabs: [fresh], activeTab: fresh, stash: {} });
+      } else if (id !== s.activeTab) {
+        set({ tabs, stash });
+      } else {
+        // Like a browser: the tab to the right, or else the one to the left.
+        const next = tabs[Math.min(s.tabs.indexOf(id), tabs.length - 1)];
+        const { [next]: doc, ...others } = stash;
+        set({ ...doc, tabs, activeTab: next, stash: others });
+      }
+    },
+    loadWorkspace: (projects, active) => {
+      if (projects.length === 0) return;
+      const ids = projects.map(() => nextTabId());
+      const current = Math.min(Math.max(0, active), projects.length - 1);
+      const stash = Object.fromEntries(ids.flatMap((id, i) => (i === current ? [] : [[id, freshDoc(projects[i])]])));
+      set({ ...freshDoc(projects[current]), tabs: ids, activeTab: ids[current], stash });
+    },
   }));
+
+/** Name and content of every tab, the active one included. */
+export function tabInfo(s: Pick<EditorState, "tabs" | "activeTab" | "stash" | "scene">): TabInfo[] {
+  return s.tabs.map((id) => {
+    const scene = id === s.activeTab ? s.scene : s.stash[id].scene;
+    return { id, name: scene.name, hasContent: scene.people.length > 0 || scene.reference !== null };
+  });
+}
+
+/** Every tab as a project, in order, and the active tab's index. */
+export function workspace(s: EditorState): { projects: Project[]; active: number } {
+  return {
+    projects: s.tabs.map((id) => (id === s.activeTab ? currentProject(s) : currentProject(s.stash[id]))),
+    active: s.tabs.indexOf(s.activeTab),
+  };
+}
 
 export const sameNode = (a: NodeRef, b: NodeRef) => a.personId === b.personId && a.set === b.set && a.index === b.index;
 

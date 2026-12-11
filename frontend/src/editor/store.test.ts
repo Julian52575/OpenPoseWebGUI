@@ -1,5 +1,5 @@
 import { standingPerson } from "../test/fixtures";
-import { createEditorStore, currentProject, emptyScene, findPerson } from "./store";
+import { createEditorStore, currentProject, emptyScene, findPerson, tabInfo, workspace } from "./store";
 
 const setup = () => {
   const store = createEditorStore();
@@ -139,5 +139,88 @@ describe("editor store", () => {
     s().toggleNode({ personId: id, set: "body", index: 1 });
     s().deletePerson(id);
     expect(s().selectedNodes).toEqual([]);
+  });
+});
+
+describe("tabs", () => {
+  const project = (name: string) => ({ ...emptyScene(), name, people: [standingPerson()], camera3d: { yaw: 0, pitch: 0, distance: 900 } });
+
+  test("each tab keeps its own scene, history, selection and camera", () => {
+    const s = createEditorStore();
+    s.getState().addPeople([standingPerson()]);
+    s.getState().setCamera({ yaw: 1, pitch: 0, distance: 10 });
+    const first = s.getState().activeTab;
+    s.getState().newTab();
+    expect(s.getState().scene.people).toEqual([]);
+    expect(s.getState().past).toEqual([]);
+    expect(s.getState().selection).toBeNull();
+    expect(s.getState().camera3d.yaw).toBe(0);
+    s.getState().newTab(project("b"));
+    expect(s.getState().scene.name).toBe("b");
+    expect(s.getState().camera3d.distance).toBe(900);
+    s.getState().switchTab(first);
+    expect(s.getState().scene.people).toHaveLength(1);
+    expect(s.getState().camera3d.yaw).toBe(1);
+    expect(s.getState().selection).not.toBeNull();
+    s.getState().undo();
+    expect(s.getState().scene.people).toEqual([]);
+    expect(tabInfo(s.getState()).map((t) => [t.name, t.hasContent])).toEqual([
+      ["pose", false],
+      ["pose", false],
+      ["b", true],
+    ]);
+    // New tabs open next to the active one.
+    s.getState().newTab(project("c"));
+    expect(tabInfo(s.getState()).map((t) => t.name)).toEqual(["pose", "c", "pose", "b"]);
+    const before = s.getState();
+    s.getState().switchTab("nope");
+    s.getState().switchTab(s.getState().activeTab);
+    expect(s.getState()).toBe(before);
+  });
+
+  test("closing picks the tab to the right, else the left; the last one is replaced", () => {
+    const s = createEditorStore();
+    const [a] = s.getState().tabs;
+    s.getState().newTab(project("b"));
+    s.getState().newTab(project("c"));
+    const [, b, c] = s.getState().tabs;
+    s.getState().switchTab(b);
+    s.getState().closeTab(b);
+    expect(s.getState().activeTab).toBe(c);
+    expect(s.getState().scene.name).toBe("c");
+    s.getState().closeTab(a);
+    expect(s.getState().tabs).toEqual([c]);
+    expect(s.getState().stash).toEqual({});
+    s.getState().newTab(project("d"));
+    s.getState().closeTab(s.getState().activeTab);
+    expect(s.getState().scene.name).toBe("c");
+    s.getState().closeTab("nope");
+    s.getState().closeTab(c);
+    expect(s.getState().tabs).toHaveLength(1);
+    expect(s.getState().tabs[0]).not.toBe(c);
+    expect(s.getState().scene.people).toEqual([]);
+  });
+
+  test("workspaces load, clamp the active tab, and round-trip", () => {
+    const s = createEditorStore();
+    s.getState().loadWorkspace([], 0);
+    expect(s.getState().tabs).toHaveLength(1);
+    s.getState().loadWorkspace([project("a"), project("b")], 7);
+    expect(s.getState().scene.name).toBe("b");
+    expect(workspace(s.getState())).toMatchObject({ projects: [{ name: "a" }, { name: "b" }], active: 1 });
+    s.getState().loadWorkspace([project("a"), project("b")], -2);
+    expect(workspace(s.getState()).active).toBe(0);
+  });
+
+  test("re-rendering from the camera is one undo step and resets the camera to the front", () => {
+    const s = createEditorStore();
+    s.getState().addPeople([standingPerson()]);
+    const before = s.getState().scene;
+    s.getState().setCamera({ yaw: Math.PI, pitch: 0.2, distance: 700 });
+    s.getState().applyCameraView();
+    expect(s.getState().camera3d).toEqual({ yaw: 0, pitch: 0, distance: 700 });
+    expect(s.getState().scene).not.toBe(before);
+    s.getState().undo();
+    expect(s.getState().scene).toBe(before);
   });
 });

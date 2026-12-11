@@ -1,3 +1,4 @@
+import { isFrontView, viewPeople, type View } from "../model/camera";
 import { createDefaultPart } from "../model/defaultParts";
 import { mirrorPerson, rotatePerson, scalePerson, translatePerson, translatePoints, turnAround, type Vec2 } from "../model/geometry";
 import { placeForShownPoint } from "../model/person";
@@ -24,6 +25,8 @@ export type Command =
   | { type: "scalePerson"; personId: string; factor: number; center?: Vec2 }
   | { type: "mirrorPerson"; personId: string }
   | { type: "turnPerson"; personId: string }
+  /** Re-renders every person as a camera at this view sees them. */
+  | { type: "viewFrom"; view: View }
   | { type: "deletePerson"; personId: string }
   | { type: "renamePerson"; personId: string; name: string }
   | { type: "setEditPart"; personId: string; part: PartName; enabled: boolean }
@@ -98,6 +101,8 @@ export function applyCommand(scene: Scene, cmd: Command): Scene {
       return updatePerson(scene, cmd.personId, (p) => scalePerson(p, cmd.factor, cmd.center));
     case "mirrorPerson":
       return updatePerson(scene, cmd.personId, (p) => mirrorPerson(p));
+    case "viewFrom":
+      return isFrontView(cmd.view) ? scene : { ...scene, people: viewPeople(scene.people, cmd.view) };
     case "turnPerson":
       return updatePerson(scene, cmd.personId, turnAround);
     case "deletePerson":

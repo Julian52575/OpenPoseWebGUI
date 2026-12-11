@@ -1,5 +1,5 @@
 import { Line, OrbitControls } from "@react-three/drei";
-import { Canvas, type ThreeEvent } from "@react-three/fiber";
+import { Canvas, useThree, type ThreeEvent } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import { ArrowHelper, Color, Vector3 } from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
@@ -84,6 +84,20 @@ function PersonModel({ person, size }: { person: Person; size: CanvasSize }) {
   );
 }
 
+/** Moves the 3D camera when camera3d changes elsewhere (sliders, re-render, tab switch). */
+function CameraSync({ camera }: { camera: Camera3d }) {
+  const controls = useThree((s) => s.controls) as OrbitControlsImpl | null;
+  useEffect(() => {
+    if (!controls) return;
+    const want = new Vector3(...cameraPosition(camera)).add(controls.target);
+    // Changes that came from orbiting already match: leave them be.
+    if (want.distanceTo(controls.object.position) < 0.5) return;
+    controls.object.position.copy(want);
+    controls.update();
+  }, [controls, camera]);
+  return null;
+}
+
 export default function Preview3D() {
   const people = useEditor((s) => s.scene.people);
   const size = useEditor((s) => s.scene.canvas);
@@ -92,13 +106,18 @@ export default function Preview3D() {
   // The saved camera only seeds the view; afterwards OrbitControls owns it.
   const initial = useMemo(() => cameraPosition(useEditor.getState().camera3d), []);
 
-  const onEnd = (e?: { target: OrbitControlsImpl }) => {
+  // Live, so the canvas preview follows the orbit.
+  const onChange = (e?: { target: OrbitControlsImpl }) => {
     const c = e?.target?.object;
     if (!c) return;
     const t = e.target.target;
     const v = c.position.clone().sub(t);
     const distance = v.length();
-    setCamera({ yaw: Math.atan2(v.x, v.z), pitch: Math.asin(Math.max(-1, Math.min(1, v.y / distance))), distance });
+    const next = { yaw: Math.atan2(v.x, v.z), pitch: Math.asin(Math.max(-1, Math.min(1, v.y / distance))), distance };
+    const now = useEditor.getState().camera3d;
+    if (Math.abs(next.yaw - now.yaw) + Math.abs(next.pitch - now.pitch) + Math.abs(next.distance - now.distance) > 1e-6) {
+      setCamera(next);
+    }
   };
 
   return (
@@ -112,7 +131,8 @@ export default function Preview3D() {
       {people.map((p) => (
         <PersonModel key={p.id} person={p} size={size} />
       ))}
-      <OrbitControls makeDefault enableDamping={false} onEnd={onEnd as never} />
+      <OrbitControls makeDefault enableDamping={false} onChange={onChange as never} />
+      <CameraSync camera={camera} />
     </Canvas>
   );
 }
