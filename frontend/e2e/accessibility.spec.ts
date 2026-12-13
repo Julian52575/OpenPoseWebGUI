@@ -21,8 +21,14 @@ test.describe("accessibility (axe, WCAG 2.2 AA)", () => {
     await importFile(page, fixture("body-standing.json"));
     await page.getByRole("combobox", { name: "Point" }).selectOption({ label: "R wrist" });
     await page.getByRole("button", { name: /Dismiss: Imported/ }).click();
-    await page.getByRole("button", { name: "3D in the middle" }).click();
-    await expect(page.getByRole("region", { name: "3D view" })).toBeVisible();
+    const swap = page.getByRole("button", { name: "3D in the middle" });
+    // Firefox in CI has no WebGL: then there is no 3D view to swap in.
+    if (await page.getByText(/needs WebGL/).isVisible()) {
+      await expect(swap).toBeDisabled();
+    } else {
+      await swap.click();
+      await expect(page.getByRole("region", { name: "3D view" })).toBeVisible();
+    }
     await expect(page.getByRole("group", { name: "Rotate bone" })).toBeVisible();
     await expectAccessible(page);
   });
