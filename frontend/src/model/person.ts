@@ -1,4 +1,4 @@
-import { isVisible, personCenter } from "./geometry";
+import { hasPlace, isVisible, personCenter } from "./geometry";
 import { BODY_LIMBS, HAND_EDGES } from "./skeleton";
 import type { Keypoint, Person, SetName } from "./types";
 
@@ -47,7 +47,7 @@ function neighbours(set: SetName, index: number): number[] {
 export function placeForShownPoint(person: Person, set: SetName, index: number): { x: number; y: number } {
   const pts = person[set];
   const p = pts[index];
-  if (p.x !== 0 || p.y !== 0) return { x: p.x, y: p.y };
+  if (hasPlace(p)) return { x: p.x, y: p.y };
   const near = neighbours(set, index)
     .map((i) => pts[i])
     .filter((q) => q && isVisible(q));

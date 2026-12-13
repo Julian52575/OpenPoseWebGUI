@@ -1,4 +1,4 @@
-import { distance, distanceToSegment, isVisible, personBox, type Box, type Vec2 } from "../model/geometry";
+import { distance, distanceToSegment, hasPlace, isVisible, personBox, type Box, type Vec2 } from "../model/geometry";
 import { BODY_LIMBS, HAND_EDGES } from "../model/skeleton";
 import type { PartName, Person, SetName } from "../model/types";
 import { PART_NAMES } from "../model/types";
@@ -44,20 +44,10 @@ export function hitTest(people: readonly Person[], at: Vec2, tolerance: number, 
     if (h && distance(at, h.scale) <= tolerance) return { kind: "scale", personId: selected.id };
   }
   const order = [...people].reverse();
-  for (const p of order) {
-    let best: Hit | null = null;
-    let bestD = tolerance;
-    for (const set of editableSets(p)) {
-      for (const [index, k] of p[set].entries()) {
-        if (!isVisible(k)) continue;
-        const d = distance(at, k);
-        if (d <= bestD) {
-          bestD = d;
-          best = { kind: "point", personId: p.id, set, index };
-        }
-      }
-    }
-    if (best) return best;
+  // Hidden points are drawn faded and stay pickable, but visible ones win.
+  for (const hidden of [false, true]) {
+    const hit = nearestPoint(order, at, tolerance, hidden);
+    if (hit) return hit;
   }
   for (const p of order) {
     for (const set of editableSets(p)) {
@@ -70,6 +60,25 @@ export function hitTest(people: readonly Person[], at: Vec2, tolerance: number, 
         }
       }
     }
+  }
+  return null;
+}
+
+function nearestPoint(order: readonly Person[], at: Vec2, tolerance: number, hidden: boolean): Hit | null {
+  for (const p of order) {
+    let best: Hit | null = null;
+    let bestD = tolerance;
+    for (const set of editableSets(p)) {
+      for (const [index, k] of p[set].entries()) {
+        if (hidden ? isVisible(k) || !hasPlace(k) : !isVisible(k)) continue;
+        const d = distance(at, k);
+        if (d <= bestD) {
+          bestD = d;
+          best = { kind: "point", personId: p.id, set, index };
+        }
+      }
+    }
+    if (best) return best;
   }
   return null;
 }

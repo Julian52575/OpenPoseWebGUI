@@ -216,9 +216,9 @@ describe("tabs", () => {
     const s = createEditorStore();
     s.getState().addPeople([standingPerson()]);
     const before = s.getState().scene;
-    s.getState().setCamera({ yaw: Math.PI, pitch: 0.2, distance: 700 });
+    s.getState().setCamera({ yaw: Math.PI, pitch: 0.2, distance: 700, target: { x: 10, y: 0, z: 0 } });
     s.getState().applyCameraView();
-    expect(s.getState().camera3d).toEqual({ yaw: 0, pitch: 0, distance: 700 });
+    expect(s.getState().camera3d).toEqual({ yaw: 0, pitch: 0, distance: 1000 });
     expect(s.getState().scene).not.toBe(before);
     s.getState().undo();
     expect(s.getState().scene).toBe(before);

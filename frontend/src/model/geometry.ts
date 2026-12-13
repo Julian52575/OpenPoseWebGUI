@@ -12,6 +12,12 @@ export interface Vec3 extends Vec2 {
 
 export const isVisible = (p: Keypoint): boolean => p.c > 0;
 
+/**
+ * A point hidden by the user keeps its place; one imported hidden sits at
+ * (0, 0) and has no place worth showing.
+ */
+export const hasPlace = (k: Keypoint): boolean => k.x !== 0 || k.y !== 0;
+
 export function allPoints(person: Person): Keypoint[] {
   return SET_NAMES.flatMap((s) => person[s]);
 }

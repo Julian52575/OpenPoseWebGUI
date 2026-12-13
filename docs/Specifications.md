@@ -144,11 +144,22 @@ F2) is optional: files written before it existed are read as `pose`.
 - Draws every person with the ControlNet colours, on a canvas of the chosen
   size (preset sizes: 512², 512×768, 768×512, 1024², 832×1216; or custom).
 - **Points:** drag to move; arrow keys nudge by 1 px (Shift: 10 px). Hide a
-  point (`c = 0`), or show it again at a sensible place (`c = 1`).
+  point (`c = 0`), or show it again at a sensible place (`c = 1`). A hidden
+  point stays in the editor, faded with the bones reaching it, and can still
+  be selected and moved; it is never exported. One with no place (imported
+  hidden, at `(0, 0)`) is not drawn.
+- **Rotate bone:** with a point selected, turn the bone ending at it, and
+  everything past it (a wrist carries its hand, the nose its face), about
+  its parent joint, by ±15° (Shift: 5°) around x (tilt), y (swing) or z
+  (roll). Tilt and swing change depth. The neck and a hand's wrist have no
+  parent and turn what hangs off them about themselves. Face points have no
+  bones.
 - **Several points:** Shift+click adds a point to the selection or removes
   it. Dragging any selected point, or the arrow keys, moves them all as one
-  undo step; *Delete* hides them all. A hand or face follows its wrist or
-  nose only while none of its own points is selected.
+  undo step; *Delete* hides them all. A hand or face always follows its
+  wrist or nose, hidden or not, unless its own points are selected and move
+  with it anyway. A wrist or nose with no place yet takes its part along
+  when it is shown.
 - **Person:** select it by clicking a bone or point; move, rotate and scale it
   as a whole (hands and face follow); mirror it left↔right (swapping left and
   right points, hands included); duplicate it; delete it; rename it.
@@ -198,13 +209,20 @@ F2) is optional: files written before it existed are read as `pose`.
 
 ### F4 Depth and 3D preview
 
-- When a point is selected, a depth slider sets its `z`.
+- When a point is selected, a depth slider sets its `z`. *Point depth to 0*,
+  *Depth to 0* (the person) and *All depth to 0* (everyone) flatten depth
+  back, one undo step each.
 - A 3D view shows every person in 3D: bones as lines, points as spheres, in
   the ControlNet colours. The camera orbits, zooms and pans.
 - A **facing arrow** for each person, from the chest, pointing along the
   normal of the plane through both shoulders and the hips.
-- Clicking in the 3D view selects a person or point, but moves nothing.
-- Layout: the 3D view sits next to the canvas, and can be collapsed.
+- Clicking in the 3D view selects a person or point. Dragging a point moves
+  it on the plane facing the camera, so from any camera but the front one
+  it changes depth; Shift+drag changes only depth, with vertical movement.
+  One drag is one undo step. Hidden points show faded, as in F2.
+- Layout: the 3D view sits next to the canvas, and can be collapsed. *3D in
+  the middle* swaps the two: the 3D view fills the middle and the canvas
+  moves to the side panel.
 
 #### Re-rendering from another camera
 
@@ -219,10 +237,18 @@ F2) is optional: files written before it existed are read as `pose`.
 - *Re-render from this camera* replaces every person's points with that
   view (one undo step), and the camera returns to the front: the new pose
   is now what the front camera sees, and can be turned again.
-- The projection is orthographic: points turn around the centre of all
-  visible points, which stays in place, and depth turns with them. Hidden
-  points are left alone. Left and right labels are kept, so a camera behind
-  the pose gives a back view (F2, *front or back*).
+- The re-render is exactly the 3D view's picture: a perspective camera that
+  orbits, zooms (distance) and pans (target), saved with the project. The
+  3D view takes the canvas's shape, and its lens frames the canvas from the
+  front camera's place, 1000 px in front of the canvas centre, which is
+  also the focal length. Depth is measured from the canvas plane, so a point
+  at depth 0 sits on the canvas exactly where it is drawn, and a nearer
+  point is drawn larger. In the 3D scene each point therefore sits where
+  the front camera would see it, and a re-render keeps the 3D shape.
+- Hidden points turn too (hands and faces stay attached); one with no place
+  (`(0, 0)`) is left alone. A point behind the camera is hidden. Left and
+  right labels are kept, so a camera behind the pose gives a back view
+  (F2, *front or back*). *Back to front* resets angle, zoom and pan.
 - A pose is only as 3D as its depths: with every `z` at 0, a side view
   flattens it into a line. *Guess depth* fills them in (one undo step, for
   every person):
@@ -411,7 +437,7 @@ frontend/src/
 | # | Topic | Decision |
 | - | ----- | -------- |
 | 1 | Format | ControlNet-style OpenPose JSON, COCO-18 body; no BODY_25. |
-| 2 | 3D | 2D editing with editable depth per point; 3D view is a read-only preview. |
+| 2 | 3D | 2D editing with editable depth per point; in the 3D view points can be dragged, nothing else. |
 | 3 | People | Several people per scene. |
 | 4 | Exports | JSON, skeleton PNG, clipboard, project file. |
 | 5 | Hands and face | Editable in v1, opt-in by a checkbox per person and part, unticked by default; unticked parts are still exported. |
@@ -430,7 +456,7 @@ frontend/src/
 | 18 | User pose folders | Picked with `<input webkitdirectory>` and copied into IndexedDB; the File System Access API would keep a live link but is Chromium-only. |
 | 19 | Front / back | Turning around swaps left and right labels; positions are unchanged. |
 | 20 | Tabs | Several poses open at once, one per tab, each with its own undo history; all autosaved. Tabs are plain buttons (each has a close button, which ARIA tabs cannot hold). |
-| 21 | Camera re-render | The 3D camera re-renders the pose orthographically around its centre, and then becomes the front camera again. Perspective was left out: pose depths are in canvas pixels with no focal length to go with them. |
+| 21 | Camera re-render | Perspective, exactly as the 3D view shows it, panning and zoom included. The front camera stands 1000 px from the canvas, which is also the focal length, so it sees the pose unchanged and every depth is consistent with the 2D image. |
 | 22 | Depth guess | From bone foreshortening and typical proportions, with fixed rules for the direction a bone points; no machine-learning model (it would mean a large download or a server). |
 
 ## 10. Open questions

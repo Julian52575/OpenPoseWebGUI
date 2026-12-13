@@ -126,5 +126,11 @@ function readCamera(v: unknown): Camera3d {
     yaw: num(c.yaw, DEFAULT_CAMERA.yaw),
     pitch: num(c.pitch, DEFAULT_CAMERA.pitch),
     distance: num(c.distance, DEFAULT_CAMERA.distance),
+    ...(typeof c.target === "object" && c.target !== null ? { target: readVec(c.target) } : {}),
   };
+}
+
+function readVec(v: object): { x: number; y: number; z: number } {
+  const t = v as Record<string, unknown>;
+  return { x: num(t.x, 0), y: num(t.y, 0), z: num(t.z, 0) };
 }

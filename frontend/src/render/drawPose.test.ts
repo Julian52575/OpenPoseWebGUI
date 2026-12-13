@@ -1,7 +1,7 @@
 import { createDefaultFace, createDefaultHand } from "../model/defaultParts";
 import { hiddenPoint } from "../model/person";
 import { kp, standingPerson } from "../test/fixtures";
-import { drawPose, drawSkeletonImage, type Ctx } from "./drawPose";
+import { drawHidden, drawPose, drawSkeletonImage, HIDDEN_ALPHA, type Ctx } from "./drawPose";
 
 type Call = [string, ...unknown[]];
 
@@ -107,5 +107,33 @@ describe("drawPose", () => {
     const { ctx, calls } = recorder();
     drawSkeletonImage(ctx, 512, 768, []);
     expect(calls[0]).toEqual(["fillRect", "rgb(0, 0, 0)", 0, 0, 512, 768]);
+  });
+});
+
+describe("drawHidden", () => {
+  test("fades hidden points with a place and the bones reaching them, and nothing else", () => {
+    const p = standingPerson();
+    p.body[3] = { ...p.body[3], c: 0 };
+    p.body[6] = hiddenPoint();
+    const { ctx, calls } = recorder();
+    let alpha = 0;
+    (ctx as unknown as Record<string, unknown>).fill = () => {
+      alpha = ctx.globalAlpha;
+      calls.push(["fill", ctx.fillStyle]);
+    };
+    drawHidden(ctx, [p]);
+    // R elbow only; the left one sits at (0, 0).
+    expect(of(calls, "arc")).toEqual([["arc", 196, 280, 4, 0, Math.PI * 2]]);
+    // Shoulder–elbow and elbow–wrist.
+    expect(of(calls, "stroke")).toHaveLength(2);
+    expect(alpha).toBe(HIDDEN_ALPHA);
+    expect(calls.at(-1)).toEqual(["restore"]);
+  });
+
+  test("draws nothing for a fully visible pose", () => {
+    const { ctx, calls } = recorder();
+    drawHidden(ctx, [standingPerson()]);
+    expect(of(calls, "arc")).toHaveLength(0);
+    expect(of(calls, "stroke")).toHaveLength(0);
   });
 });

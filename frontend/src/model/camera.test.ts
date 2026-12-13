@@ -1,87 +1,104 @@
 import { hiddenPoint } from "./person";
 import { facingSide } from "./geometry";
 import { BODY } from "./skeleton";
-import { degrees, isFrontView, viewBasis, viewPeople } from "./camera";
+import { degrees, fieldOfView, FOCAL, fromWorld, isFrontView, viewBasis, viewPeople, world } from "./camera";
 import { kp, standingPerson } from "../test/fixtures";
-import type { Person } from "./types";
+import type { Camera3d, Person } from "./types";
 
+const size = { width: 512, height: 768 };
 const deg = (d: number) => (d * Math.PI) / 180;
+const cam = (yaw: number, pitch = 0, distance = FOCAL, target = { x: 0, y: 0, z: 0 }): Camera3d => ({
+  yaw,
+  pitch,
+  distance,
+  target,
+});
 const pts = (people: Person[]) => people.flatMap((p) => p.body.filter((k) => k.c > 0));
-const close = (a: Person[], b: Person[]) =>
-  pts(a).forEach((k, i) => {
-    const q = pts(b)[i];
-    expect(k.x).toBeCloseTo(q.x, 6);
-    expect(k.y).toBeCloseTo(q.y, 6);
-    expect(k.z).toBeCloseTo(q.z, 6);
-  });
+/** Each visible point in the 3D scene: re-rendering must keep this shape. */
+const shape = (people: Person[]) => pts(people).map((k) => world(k, size));
+const len = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
-describe("camera views", () => {
-  test("the basis is orthonormal and the front camera changes nothing", () => {
+describe("camera", () => {
+  test("the basis is orthonormal; only the default camera is the front one", () => {
     const [r, u, b] = viewBasis({ yaw: deg(37), pitch: deg(-21) });
     const dot = (a: number[], c: number[]) => a[0] * c[0] + a[1] * c[1] + a[2] * c[2];
     for (const [a, c, want] of [[r, r, 1], [u, u, 1], [b, b, 1], [r, u, 0], [r, b, 0], [u, b, 0]] as const) {
       expect(dot(a, c)).toBeCloseTo(want, 12);
     }
     const people = [standingPerson()];
-    expect(viewPeople(people, { yaw: 0, pitch: 0 })[0]).toBe(people[0]);
-    expect(isFrontView({ yaw: 0.0001, pitch: 0 })).toBe(true);
-    expect(isFrontView({ yaw: 0.01, pitch: 0 })).toBe(false);
+    expect(viewPeople(people, cam(0), size)[0]).toBe(people[0]);
+    expect(isFrontView({ yaw: 0.0001, pitch: 0, distance: FOCAL })).toBe(true);
+    expect(isFrontView(cam(0.01))).toBe(false);
+    expect(isFrontView(cam(0, 0, 800))).toBe(false);
+    expect(isFrontView(cam(0, 0, FOCAL, { x: 20, y: 0, z: 0 }))).toBe(false);
     expect(degrees(Math.PI / 2)).toBe(90);
   });
 
-  test("from behind, the pose is mirrored around its centre and faces away", () => {
+  test("the 3D scene puts each point where the front camera sees it on the canvas", () => {
+    const k = { x: 100, y: 200, z: 150 };
+    expect(fromWorld({ x: world(k, size)[0], y: world(k, size)[1], z: k.z }, size)).toEqual(
+      expect.objectContaining({ x: expect.closeTo(100), y: expect.closeTo(200), z: 150 }),
+    );
+    // A nearer point is drawn bigger, so in the scene it sits closer to the centre.
+    expect(Math.abs(world(k, size)[0])).toBeLessThan(Math.abs(k.x - size.width / 2));
+    expect(world({ x: 100, y: 200, z: 0 }, size)).toEqual([-156, 184, 0]);
+    // The lens frames the canvas height from the front camera's distance.
+    expect(Math.tan(deg(fieldOfView(size)) / 2) * FOCAL).toBeCloseTo(size.height / 2);
+  });
+
+  test("zooming in or panning moves the pose on the canvas like the 3D view", () => {
+    const p = standingPerson();
+    const nose = p.body[BODY.nose];
+    const [near] = viewPeople([p], cam(0, 0, FOCAL / 2), size);
+    const cx = size.width / 2;
+    const cy = size.height / 2;
+    expect(near.body[BODY.nose].x - cx).toBeCloseTo((nose.x - cx) * 2);
+    expect(near.body[BODY.nose].y - cy).toBeCloseTo((nose.y - cy) * 2);
+    // Moving the camera's target right slides the pose left; depth is unchanged.
+    const [panned] = viewPeople([p], cam(0, 0, FOCAL, { x: 50, y: 0, z: 0 }), size);
+    expect(panned.body[BODY.nose]).toMatchObject({ x: expect.closeTo(nose.x - 50), y: expect.closeTo(nose.y), z: 0 });
+  });
+
+  test("from behind, the pose is mirrored about the canvas centre and faces away", () => {
     const p = standingPerson();
     p.body[BODY.nose] = { ...p.body[BODY.nose], z: 30 };
-    const [back] = viewPeople([p], { yaw: Math.PI, pitch: 0 });
-    const xs = pts([p]).map((k) => k.x);
-    const cx = xs.reduce((a, x) => a + x, 0) / xs.length;
+    const [back] = viewPeople([p], cam(Math.PI), size);
     pts([p]).forEach((k, i) => {
-      const q = pts([back])[i];
-      expect(q.x).toBeCloseTo(2 * cx - k.x, 6);
-      expect(q.y).toBeCloseTo(k.y, 6);
+      if (k.z !== 0) return;
+      expect(pts([back])[i].x).toBeCloseTo(size.width - k.x, 6);
+      expect(pts([back])[i].y).toBeCloseTo(k.y, 6);
     });
     expect(back.body[BODY.nose].z).toBeLessThan(0);
     expect(facingSide(p)).toBe("front");
     expect(facingSide(back)).toBe("back");
   });
 
-  test("from the side, a flat pose becomes a line and its x becomes depth", () => {
+  test("a re-render keeps the 3D shape, and views compose", () => {
     const p = standingPerson();
-    const [side] = viewPeople([p], { yaw: deg(90), pitch: 0 });
-    const x0 = side.body[0].x;
-    for (const k of pts([side])) expect(k.x).toBeCloseTo(x0, 6);
-    expect(side.body[BODY.lShoulder].z - side.body[BODY.rShoulder].z).toBeCloseTo(
-      p.body[BODY.lShoulder].x - p.body[BODY.rShoulder].x,
-      6,
-    );
-    // Seen from above, the height becomes depth instead.
-    const [top] = viewPeople([p], { yaw: 0, pitch: deg(90) });
-    for (const k of pts([top])) expect(k.y).toBeCloseTo(top.body[0].y, 6);
-  });
-
-  test("views compose, undo each other and keep every 3D distance", () => {
-    const p = standingPerson();
-    p.body.forEach((k, i) => (k.z = (i * 7) % 23));
+    p.body.forEach((k, i) => (k.z = ((i * 7) % 23) * 3));
     const people = [p, standingPerson({ body: p.body.map((k) => ({ ...k, x: k.x + 100 })) })];
-    const a = viewPeople(people, { yaw: deg(30), pitch: 0 });
-    close(viewPeople(a, { yaw: deg(-30), pitch: 0 }), people);
-    close(viewPeople(a, { yaw: deg(20), pitch: 0 }), viewPeople(people, { yaw: deg(50), pitch: 0 }));
-    const t = viewPeople(people, { yaw: deg(-65), pitch: deg(40) });
-    const d = (k: { x: number; y: number; z: number }, q: typeof k) => Math.hypot(k.x - q.x, k.y - q.y, k.z - q.z);
-    const before = pts(people);
-    const after = pts(t);
-    expect(d(after[3], after[30])).toBeCloseTo(d(before[3], before[30]), 6);
-    expect(d(after[0], after[17])).toBeCloseTo(d(before[0], before[17]), 6);
+    const before = shape(people);
+    const t = viewPeople(people, cam(deg(-65), deg(40), 1300, { x: 20, y: -30, z: 10 }), size);
+    const after = shape(t);
+    for (const [a, b] of [[3, 30], [0, 17], [5, 12]]) expect(len(after[a], after[b])).toBeCloseTo(len(before[a], before[b]), 6);
+    // Turning 30° then 20° is turning 50°, about the canvas centre.
+    const twice = viewPeople(viewPeople(people, cam(deg(30)), size), cam(deg(20)), size);
+    shape(twice).forEach((w, i) => shape(viewPeople(people, cam(deg(50)), size))[i].forEach((v, j) => expect(w[j]).toBeCloseTo(v, 6)));
   });
 
-  test("hidden points stay put; a scene with nothing visible is unchanged", () => {
+  test("hidden points with a place turn too; points behind the camera are hidden", () => {
     const p = standingPerson({ rightHand: [kp(1, 2)] });
     p.body[BODY.lAnkle] = hiddenPoint();
-    const [v] = viewPeople([p], { yaw: 1, pitch: 0.3 });
+    p.body[BODY.rAnkle] = { ...p.body[BODY.rAnkle], c: 0 };
+    const [v] = viewPeople([p], cam(1, 0.3), size);
     expect(v.body[BODY.lAnkle]).toBe(p.body[BODY.lAnkle]);
-    expect(v.rightHand[0]).not.toEqual(p.rightHand[0]);
+    expect(v.body[BODY.rAnkle]).not.toEqual(p.body[BODY.rAnkle]);
+    expect(v.body[BODY.rAnkle].c).toBe(0);
     expect(v.name).toBe(p.name);
-    const empty = standingPerson({ body: p.body.map(() => hiddenPoint()) });
-    expect(viewPeople([empty], { yaw: 1, pitch: 0 })[0]).toBe(empty);
+    // A camera 100 px from the canvas centre, looking at it: the feet are behind it.
+    const [close] = viewPeople([p], cam(0, deg(-90), 100), size);
+    expect(close.body[BODY.nose].c).toBe(1);
+    expect(close.body[BODY.lHip].c).toBe(1);
+    expect(close.body[BODY.rKnee].c).toBe(0);
   });
 });

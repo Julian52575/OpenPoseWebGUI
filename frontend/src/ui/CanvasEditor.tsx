@@ -2,10 +2,10 @@ import { isFrontView, viewPeople } from "../model/camera";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { editableSets, hitTest, personHandles } from "../editor/hitTest";
 import { sameNode, useEditor, type EditorState } from "../editor/store";
-import { isVisible, type Vec2 } from "../model/geometry";
+import { hasPlace, isVisible, type Vec2 } from "../model/geometry";
 import { pointName } from "../model/skeleton";
 import type { SetName } from "../model/types";
-import { drawPose } from "../render/drawPose";
+import { drawHidden, drawPose } from "../render/drawPose";
 import { applyImport, imageSizes, parseImport, setReferenceFromFile } from "./actions";
 import { requestImport } from "./importRequest";
 
@@ -72,6 +72,7 @@ function draw(ctx: CanvasRenderingContext2D, el: HTMLCanvasElement, s: EditorSta
     }
   }
   if (isFrontView(s.camera3d)) {
+    drawHidden(ctx, people, { showPart: (p, part) => p.editParts[part] });
     drawPose(ctx, people, { showPart: (p, part) => p.editParts[part] });
   } else {
     // Preview of a re-render: the pose stays editable underneath, faded.
@@ -79,7 +80,7 @@ function draw(ctx: CanvasRenderingContext2D, el: HTMLCanvasElement, s: EditorSta
     ctx.globalAlpha = 0.3;
     drawPose(ctx, people, { showPart: (p, part) => p.editParts[part] });
     ctx.restore();
-    drawPose(ctx, viewPeople(people, s.camera3d), { showPart: (p, part) => p.editParts[part] });
+    drawPose(ctx, viewPeople(people, s.camera3d, canvas), { showPart: (p, part) => p.editParts[part] });
   }
 
   const px = 1 / view.zoom;
@@ -108,7 +109,7 @@ function draw(ctx: CanvasRenderingContext2D, el: HTMLCanvasElement, s: EditorSta
   ctx.lineWidth = 2 * px;
   for (const n of s.selectedNodes) {
     const k = people.find((p) => p.id === n.personId)?.[n.set][n.index];
-    if (!k || !isVisible(k)) continue;
+    if (!k || !(isVisible(k) || hasPlace(k))) continue;
     ctx.beginPath();
     ctx.arc(k.x, k.y, 8 * px, 0, Math.PI * 2);
     ctx.stroke();

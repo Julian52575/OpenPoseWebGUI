@@ -263,10 +263,43 @@ input[type="checkbox"] {
   border-top: 1px solid var(--line);
 }
 
-.preview3d {
+.preview-view {
   height: 18rem;
   border-radius: 4px;
   overflow: hidden;
+}
+
+.preview-view > .canvas-area {
+  height: 100%;
+  width: 100%;
+}
+
+/* Sized from the view, so the 3D frame can take the canvas's shape inside it. */
+.preview-view:has(> .camera-frame) {
+  container-type: size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0a0a0d;
+}
+
+.camera-frame {
+  width: min(100cqw, calc(100cqh * var(--aspect)));
+  aspect-ratio: var(--aspect);
+}
+
+.main-3d .preview-view {
+  flex: 1;
+  height: auto;
+  border-radius: 0;
+}
+
+.bone-rotation .axis-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 0.3rem;
+  margin-bottom: 0.3rem;
 }
 
 .modal-backdrop {

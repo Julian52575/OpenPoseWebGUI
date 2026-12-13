@@ -24,7 +24,9 @@ It handles multiple skeleton, multiple scenes and a 3d view whose camera POV can
 - Several poses at once, one per tab.
 - Depth per point and a 3D preview with each person's facing arrow; turn
   its camera and re-render the pose as seen from there; *Guess depth* fills
-  in depth for flat poses from their bone lengths.
+  in depth for flat poses from their bone lengths. Drag points in the 3D
+  view to set their depth, rotate bones about x, y and z, and swap the 3D
+  view into the middle.
 - Name the pose, then export the JSON, the ControlNet skeleton PNG (pixel-matched to `draw_pose`),
   either to the clipboard, or a project file; autosave in IndexedDB.
 - Works offline once loaded; makes no network requests.

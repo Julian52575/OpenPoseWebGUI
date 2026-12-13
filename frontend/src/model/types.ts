@@ -39,10 +39,18 @@ export interface ReferenceImage {
   locked: boolean;
 }
 
+export interface Vec3Like {
+  x: number;
+  y: number;
+  z: number;
+}
+
 export interface Camera3d {
   yaw: number;
   pitch: number;
   distance: number;
+  /** The point it orbits and looks at, in 3D scene units (the canvas centre is the origin); absent means the origin. */
+  target?: Vec3Like;
 }
 
 /** Everything that undo/redo covers. */

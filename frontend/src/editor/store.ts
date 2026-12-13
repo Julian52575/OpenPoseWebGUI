@@ -231,9 +231,8 @@ export const createEditorStore = () =>
       if (failed.length > 0) get().notify("warning", `No depth for ${failed.join(", ")}: the neck and at least one whole limb or the shoulders must be visible.`);
     },
     applyCameraView: () => {
-      const { yaw, pitch, distance } = get().camera3d;
-      get().dispatch({ type: "viewFrom", view: { yaw, pitch } });
-      set({ camera3d: { yaw: 0, pitch: 0, distance } });
+      get().dispatch({ type: "viewFrom", view: get().camera3d });
+      set({ camera3d: { ...DEFAULT_CAMERA } });
     },
     newTab: (project) => {
       const s = get();

@@ -1,3 +1,4 @@
+import { hasPlace } from "../model/geometry";
 import { BODY_COLORS, BODY_LIMBS, HAND_EDGES, handEdgeColor, rgb } from "../model/skeleton";
 import type { Keypoint, PartName, Person } from "../model/types";
 
@@ -113,4 +114,43 @@ export function drawSkeletonImage(ctx: Ctx, width: number, height: number, peopl
   ctx.fillStyle = "rgb(0, 0, 0)";
   ctx.fillRect(0, 0, width, height);
   drawPose(ctx, people);
+}
+
+/** How strongly the editor shows hidden points and their bones. */
+export const HIDDEN_ALPHA = 0.35;
+
+/** Editor overlay, never exported: hidden points and the bones that reach them, faded. */
+export function drawHidden(ctx: Ctx, people: readonly Person[], options: DrawOptions = {}) {
+  const show = options.showPart ?? (() => true);
+  const ghost = (k: Keypoint | undefined): k is Keypoint => k !== undefined && hasPlace(k);
+  const bone = (p: Keypoint | undefined, q: Keypoint | undefined, color: string, width: number) => {
+    if (!ghost(p) || !ghost(q) || (p.c > 0 && q.c > 0)) return;
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    ctx.lineTo(q.x, q.y);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.stroke();
+  };
+  const dot = (k: Keypoint, color: string, radius: number) => {
+    if (!ghost(k) || k.c > 0) return;
+    ctx.beginPath();
+    ctx.arc(k.x, k.y, radius, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+  };
+  ctx.save();
+  ctx.globalAlpha = HIDDEN_ALPHA;
+  ctx.lineCap = "round";
+  for (const p of people) {
+    BODY_LIMBS.forEach(([a, b], i) => bone(p.body[a], p.body[b], rgb(BODY_COLORS[i], LIMB_DIM), STICK_WIDTH));
+    p.body.forEach((k, i) => dot(k, rgb(BODY_COLORS[i]), BODY_POINT_RADIUS));
+    for (const hand of ["leftHand", "rightHand"] as const) {
+      if (!show(p, hand)) continue;
+      HAND_EDGES.forEach(([a, b], i) => bone(p[hand][a], p[hand][b], rgb(handEdgeColor(i)), HAND_LINE_WIDTH));
+      p[hand].forEach((k) => dot(k, HAND_POINT_COLOR, HAND_POINT_RADIUS));
+    }
+    if (show(p, "face")) p.face.forEach((k) => dot(k, FACE_POINT_COLOR, FACE_POINT_RADIUS));
+  }
+  ctx.restore();
 }

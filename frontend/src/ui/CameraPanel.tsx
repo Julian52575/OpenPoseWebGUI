@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { useEditor } from "../editor/store";
 import { degrees, isFrontView } from "../model/camera";
+import { DEFAULT_CAMERA } from "../model/types";
 
 const MAX_PITCH = 89;
 
@@ -37,6 +38,7 @@ export default function CameraPanel() {
   const setCamera = useEditor((s) => s.setCamera);
   const apply = useEditor((s) => s.applyCameraView);
   const guessDepth = useEditor((s) => s.guessDepth);
+  const dispatch = useEditor((s) => s.dispatch);
   const hasPeople = useEditor((s) => s.scene.people.length > 0);
   const front = isFrontView(camera);
   const yaw = degrees(camera.yaw);
@@ -57,7 +59,7 @@ export default function CameraPanel() {
         <button type="button" className="primary" disabled={front || !hasPeople} onClick={apply}>
           Re-render from this camera
         </button>
-        <button type="button" disabled={front} onClick={() => setCamera({ ...camera, yaw: 0, pitch: 0 })}>
+        <button type="button" disabled={front} onClick={() => setCamera({ ...DEFAULT_CAMERA })}>
           Back to front
         </button>
         <button
@@ -67,6 +69,14 @@ export default function CameraPanel() {
           title="Replaces every point's depth, guessed from how short each bone looks"
         >
           Guess depth
+        </button>
+        <button
+          type="button"
+          disabled={!hasPeople}
+          onClick={() => dispatch({ type: "resetDepth" })}
+          title="Sets every point's depth back to 0, for everyone"
+        >
+          All depth to 0
         </button>
       </div>
       <p className="hint">

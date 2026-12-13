@@ -1,3 +1,4 @@
+import { BODY } from "../model/skeleton";
 import { createDefaultHand } from "../model/defaultParts";
 import { standingPerson } from "../test/fixtures";
 import { editableSets, hitTest, personHandles } from "./hitTest";
@@ -36,5 +37,18 @@ describe("hitTest", () => {
     expect(hitTest([p], h.rotate, 8, null)).toBeNull();
     const empty = { ...p, body: p.body.map((k) => ({ ...k, c: 0 })) };
     expect(personHandles(empty, 10)).toBeNull();
+  });
+});
+
+describe("hidden points", () => {
+  test("can be picked where they were left, after visible ones; never at (0, 0)", () => {
+    const p = standingPerson();
+    p.body[BODY.rElbow] = { ...p.body[BODY.rElbow], c: 0 };
+    p.body[BODY.lElbow] = { x: 0, y: 0, z: 0, c: 0 };
+    expect(hitTest([p], { x: 196, y: 280 }, 8, null)).toMatchObject({ kind: "point", index: BODY.rElbow });
+    expect(hitTest([p], { x: 1, y: 1 }, 8, null)).toBeNull();
+    const q = standingPerson();
+    q.body[BODY.nose] = { ...q.body[BODY.nose], x: 256, y: 186, c: 0 };
+    expect(hitTest([q], { x: 256, y: 187 }, 8, null)).toMatchObject({ index: BODY.neck });
   });
 });

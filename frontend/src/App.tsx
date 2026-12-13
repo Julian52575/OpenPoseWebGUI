@@ -83,12 +83,23 @@ export default function App() {
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [creditsOpen, setCreditsOpen] = useState(false);
   const [show3d, setShow3d] = useState(true);
+  // Which view fills the middle; the other sits in the side panel.
+  const [focus3d, setFocus3d] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [webgl] = useState(hasWebGL);
   const [left, setLeft, leftMax] = usePanelWidth("left", 15);
   const [right, setRight, rightMax] = usePanelWidth("right", 19);
   useAutosave();
   useShortcuts();
+  const view3d = webgl ? (
+    <div className="preview-view">
+      <Suspense fallback={<p>Loading the 3D view…</p>}>
+        <Preview3D />
+      </Suspense>
+    </div>
+  ) : (
+    <p className="hint">The 3D preview needs WebGL, which this browser does not offer.</p>
+  );
 
   return (
     <div
@@ -114,7 +125,13 @@ export default function App() {
           <ReferencePanel />
         </aside>
         <Splitter label="Resize the scene panel" value={left} max={leftMax} onChange={setLeft} side="left" controls="scene-panel" />
-        <CanvasEditor />
+        {focus3d ? (
+          <section className="canvas-area main-3d" aria-label="3D view">
+            {view3d}
+          </section>
+        ) : (
+          <CanvasEditor />
+        )}
         <Splitter
           label="Resize the properties panel"
           value={right}
@@ -133,23 +150,33 @@ export default function App() {
           <Inspector />
           <section className="panel preview-panel" aria-labelledby="preview-heading">
             <div className="panel-title">
-              <h2 id="preview-heading">3D preview</h2>
+              <h2 id="preview-heading">{focus3d ? "2D canvas" : "3D preview"}</h2>
+              <button
+                type="button"
+                aria-pressed={focus3d}
+                disabled={!webgl}
+                onClick={() => setFocus3d(!focus3d)}
+                title="Swaps the 2D canvas and the 3D view between the middle and this panel"
+              >
+                3D in the middle
+              </button>
               <button type="button" aria-expanded={show3d} aria-controls="preview-body" onClick={() => setShow3d(!show3d)}>
                 {show3d ? "Collapse" : "Expand"}
               </button>
             </div>
             <div id="preview-body" hidden={!show3d}>
               {show3d &&
-                (webgl ? (
-                  <div className="preview3d">
-                    <Suspense fallback={<p>Loading the 3D view…</p>}>
-                      <Preview3D />
-                    </Suspense>
+                (focus3d ? (
+                  <div className="preview-view">
+                    <CanvasEditor />
                   </div>
                 ) : (
-                  <p className="hint">The 3D preview needs WebGL, which this browser does not offer.</p>
+                  view3d
                 ))}
-              <p className="hint">Drag to orbit, scroll to zoom, right-drag to pan. Click a point to select it.</p>
+              <p className="hint">
+                Drag to orbit, scroll to zoom, right-drag to pan. Drag a point to move it across the screen (orbit first
+                to change its depth); Shift+drag changes only its depth.
+              </p>
             </div>
             <CameraPanel />
           </section>

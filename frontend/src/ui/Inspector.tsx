@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { editableSets } from "../editor/hitTest";
 import { useEditor } from "../editor/store";
+import { canRotateBone, type Axis } from "../model/bones";
 import { facingSide, type FacingSide } from "../model/geometry";
 import { pointName, SET_LABELS } from "../model/skeleton";
 import type { PartName, Person, SetName } from "../model/types";
@@ -38,6 +39,38 @@ function NumberField(props: { label: string; value: number; onCommit: (v: number
 }
 
 const fmt = (v: number) => String(Math.round(v * 100) / 100);
+
+const AXES: { axis: Axis; label: string }[] = [
+  { axis: "x", label: "Tilt (x)" },
+  { axis: "y", label: "Swing (y)" },
+  { axis: "z", label: "Roll (z)" },
+];
+
+/** Turns the bone ending at the selected point about each axis; Shift turns 5° instead of 15°. */
+function BoneRotation({ onRotate }: { onRotate: (axis: Axis, radians: number) => void }) {
+  const turn = (axis: Axis, sign: number) => (e: React.MouseEvent) =>
+    onRotate(axis, (sign * (e.shiftKey ? 5 : 15) * Math.PI) / 180);
+  return (
+    <fieldset className="bone-rotation">
+      <legend>Rotate bone</legend>
+      {AXES.map(({ axis, label }) => (
+        <div key={axis} role="group" aria-label={label} className="axis-row">
+          <span aria-hidden="true">{label}</span>
+          <button type="button" aria-label={`${label} −15°`} onClick={turn(axis, -1)}>
+            −15°
+          </button>
+          <button type="button" aria-label={`${label} +15°`} onClick={turn(axis, 1)}>
+            +15°
+          </button>
+        </div>
+      ))}
+      <p className="hint">
+        Turns this bone and everything past it about its parent joint. Tilt and swing change depth. Shift+click turns
+        5°.
+      </p>
+    </fieldset>
+  );
+}
 
 export default function Inspector() {
   const selection = useEditor((s) => s.selection);
@@ -93,6 +126,9 @@ function PersonSection({ person }: { person: Person }) {
         </button>
         <button type="button" onClick={() => duplicate(id)}>
           Duplicate
+        </button>
+        <button type="button" onClick={() => dispatch({ type: "resetDepth", personId: id })} title="Sets every point's depth to 0">
+          Depth to 0
         </button>
         <button type="button" className="danger" onClick={() => remove(id)}>
           Delete
@@ -197,14 +233,24 @@ function PointSection({ person }: { person: Person }) {
               onChange={(e) => set({ z: Number(e.target.value) }, `depth-${sliderGesture}`)}
             />
           </label>
-          <button
-            type="button"
-            onClick={() =>
-              dispatch({ type: "setPointVisible", personId: person.id, ...point, visible: !(k.c > 0) })
-            }
-          >
-            {k.c > 0 ? "Hide point" : "Show point"}
-          </button>
+          <div className="button-grid">
+            <button type="button" disabled={k.z === 0} onClick={() => set({ z: 0 })}>
+              Point depth to 0
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                dispatch({ type: "setPointVisible", personId: person.id, ...point, visible: !(k.c > 0) })
+              }
+            >
+              {k.c > 0 ? "Hide point" : "Show point"}
+            </button>
+          </div>
+          {canRotateBone(point.set) && (
+            <BoneRotation
+              onRotate={(axis, radians) => dispatch({ type: "rotateBone", personId: person.id, ...point, axis, radians })}
+            />
+          )}
         </>
       )}
     </section>

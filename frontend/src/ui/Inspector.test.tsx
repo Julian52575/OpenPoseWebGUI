@@ -140,4 +140,34 @@ describe("Inspector", () => {
     act(() => useEditor.getState().undo());
     expect(screen.getByText("Facing the camera: the AI draws the front.")).toBeInTheDocument();
   });
+
+  test("rotates the selected bone about three axes, and resets depth", async () => {
+    const { user, get, id } = setup();
+    act(() => useEditor.getState().select({ personId: id, point: { set: "body", index: BODY.rWrist } }));
+    await expectNoA11yViolations();
+    const elbow = get().body[BODY.rElbow];
+    expect(screen.getByRole("button", { name: "Point depth to 0" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Swing (y) +15°" }));
+    expect(get().body[BODY.rWrist].z).not.toBeCloseTo(0);
+    expect(get().body[BODY.rElbow]).toEqual(elbow);
+    await user.click(screen.getByRole("button", { name: "Point depth to 0" }));
+    expect(get().body[BODY.rWrist].z).toBe(0);
+    const x = get().body[BODY.rWrist].x;
+    await user.click(screen.getByRole("button", { name: "Roll (z) −15°" }));
+    expect(get().body[BODY.rWrist].x).not.toBeCloseTo(x);
+    await user.click(screen.getByRole("button", { name: "Tilt (x) +15°" }));
+    expect(get().body[BODY.rWrist].z).not.toBeCloseTo(0);
+    await user.click(screen.getByRole("button", { name: "Depth to 0" }));
+    expect(get().body.every((k) => k.z === 0)).toBe(true);
+  });
+
+  test("face points have no bone to rotate", () => {
+    const { id } = setup();
+    act(() => {
+      useEditor.getState().dispatch({ type: "setEditPart", personId: id, part: "face", enabled: true });
+      useEditor.getState().select({ personId: id, point: { set: "face", index: 3 } });
+    });
+    expect(screen.queryByRole("group", { name: "Rotate bone" })).not.toBeInTheDocument();
+  });
 });
+
